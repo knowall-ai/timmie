@@ -98,8 +98,8 @@ describe('ProjectTasksTable Planned column', () => {
     // A task with planned work but no time yet shows its planned hours, with no spent time
     const build = screen.getByText('Build').closest('tr')!;
     const cells = within(build).getAllByRole('cell');
-    expect(cells.at(-2)).toHaveTextContent('0.0');
-    expect(cells.at(-1)).toHaveTextContent('10.0');
+    expect(cells.at(-2)!.textContent).toBe('0.0');
+    expect(cells.at(-1)!.textContent).toBe('10.0');
     // Planned work isn't entries, so planned hours don't link to Reports
     expect(within(cells.at(-1)!).queryByRole('link')).toBeNull();
 

@@ -9,7 +9,7 @@ const client = vi.hoisted(() => ({
   getJobPlanningLines: vi.fn(),
   getResourceUnitsOfMeasure: vi.fn(async () => []),
   getTimeEntries: vi.fn(async () => []),
-  getJobTasks: vi.fn(async () => []),
+  getJobTasks: vi.fn(async (): Promise<unknown[]> => []),
 }));
 vi.mock('@/services/bc/bcClient', () => ({ bcClient: client }));
 
@@ -157,6 +157,31 @@ describe('project analytics Planned column', () => {
     for (const rows of [a.taskBreakdown, a.teamBreakdown, a.monthBreakdown]) {
       expect(sum(rows, (r: { hours: number }) => r.hours)).toBe(a.hoursSpent);
     }
+  });
+
+  it("names a task with planned work but no time from BC's task list", async () => {
+    client.getJobTasks.mockResolvedValue([
+      { jobTaskNo: '100', description: 'Design', jobTaskType: 'Posting' },
+      { jobTaskNo: '200', description: 'Build', jobTaskType: 'Posting' },
+    ]);
+    const a = await projectDetailsService.getProjectAnalytics('PR00010');
+
+    expect(a.taskBreakdown.find((t) => t.taskNo === '200')?.description).toBe('Build');
+    const personB = a.teamBreakdown.find((m) => m.resourceNo === 'R0020');
+    expect(personB?.tasks?.[0].description).toBe('Build');
+  });
+
+  it('adds no row for a planned line with no hours', async () => {
+    client.getJobPlanningLines.mockResolvedValue([
+      planLine('100', 'R0010', '2026-10-26', 6),
+      planLine('300', 'R0020', '2026-12-07', 0),
+    ]);
+    const a = await projectDetailsService.getProjectAnalytics('PR00010');
+
+    expect(a.futurePlannedHours).toBe(6);
+    expect(a.taskBreakdown.map((t) => t.taskNo)).toEqual(['100']);
+    expect(a.teamBreakdown.map((m) => m.resourceNo)).toEqual(['R0010']);
+    expect(a.monthBreakdown.map((m) => m.month)).toEqual(['2026-10']);
   });
 
   it('shows no planned hours and adds no rows when nothing is planned after this week', async () => {

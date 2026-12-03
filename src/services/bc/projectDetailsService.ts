@@ -521,6 +521,9 @@ export const projectDetailsService = {
       resourceNo: string;
       hours: number;
     }[] = [];
+    // Task descriptions from BC's task list, when it's fetched below: a task with planned
+    // work but no time yet has no timesheet line to take its description from
+    const jobTaskDescriptions = new Map<string, string>();
     let forecastEndDate: string | undefined;
     const addHours = (map: Map<string, number>, resourceNo: string, hours: number) =>
       map.set(resourceNo, (map.get(resourceNo) ?? 0) + hours);
@@ -540,7 +543,9 @@ export const projectDetailsService = {
       let planningLines = allPlanningLines;
       if (!isInternal && allPlanningLines.length > 0) {
         try {
-          const absenceTaskNos = getAbsenceTaskNos(await bcClient.getJobTasks(projectNumber));
+          const jobTasks = await bcClient.getJobTasks(projectNumber);
+          for (const task of jobTasks) jobTaskDescriptions.set(task.jobTaskNo, task.description);
+          const absenceTaskNos = getAbsenceTaskNos(jobTasks);
           planningLines = withoutAbsenceLines(allPlanningLines, absenceTaskNos, isInternal);
         } catch {
           // Without task names nothing can be told apart, so keep every line
@@ -859,6 +864,8 @@ export const projectDetailsService = {
     const futurePlannedHoursByMonth = new Map<string, number>();
     const futurePlannedHoursByMonthTask = new Map<string, number>(); // key: "YYYY-MM|taskNo"
     for (const { month, taskNo, resourceNo, hours } of futurePlannedLines) {
+      // A line with no hours adds nothing, so it makes no row either
+      if (hours === 0) continue;
       addHours(futurePlannedHoursByTask, taskNo, hours);
       addHours(futurePlannedHoursByTaskResource, `${taskNo}|${resourceNo}`, hours);
       addHours(futurePlannedHoursByMonth, month, hours);
@@ -867,10 +874,13 @@ export const projectDetailsService = {
       if (!nameByResource.has(resourceNo)) {
         nameByResource.set(resourceNo, resourcesByNumber.get(resourceNo)?.name || resourceNo);
       }
+      if (!descriptionByTask.has(taskNo)) {
+        descriptionByTask.set(taskNo, jobTaskDescriptions.get(taskNo) || 'Unknown Task');
+      }
       let task = taskMap.get(taskNo);
       if (!task) {
         task = {
-          description: descriptionByTask.get(taskNo) ?? 'Unknown Task',
+          description: descriptionByTask.get(taskNo)!,
           status: emptyStatus(),
           members: new Map(),
         };

@@ -76,7 +76,7 @@ const STATUS_COLUMNS: {
     label: 'Spent Total',
     text: 'text-white',
     subText: 'text-gray-400',
-    hint: 'All time spent: Posted + Approved + Submitted + Unsubmitted',
+    hint: 'All time spent: Posted + Approved + Submitted + Unsubmitted, and any Rejected',
   },
   // Not part of the spent total: the work still to do (the Planned card's hours)
   {
