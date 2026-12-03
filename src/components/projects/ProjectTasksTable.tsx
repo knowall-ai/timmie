@@ -39,11 +39,23 @@ const GROUP_BY_OPTIONS: { value: GroupBy; label: string }[] = [
   { value: 'team', label: 'By Team' },
 ];
 
-type StatusKey = 'hours' | 'postedHours' | 'approvedHours' | 'submittedHours' | 'unsubmittedHours';
+// Time spent, by stage and in all: these cells link to their entries on Reports
+type SpentKey = 'hours' | 'postedHours' | 'approvedHours' | 'submittedHours' | 'unsubmittedHours';
+// Planned is work still to do, not time, so it has no entries to link to
+type StatusKey = SpentKey | 'futurePlannedHours';
 type StatusRow = Record<StatusKey, number>;
 
-// Hour columns, in stage order then the total (same colours as the Time Spent card and weekly chart)
-const STATUS_COLUMNS: { key: StatusKey; label: string; text: string; subText: string }[] = [
+// Hour columns, in stage order then the total (same colours as the Time Spent card and weekly
+// chart), then Planned (grey, like the Planned card and the chart's planned bars)
+const STATUS_COLUMNS: {
+  key: StatusKey;
+  label: string;
+  text: string;
+  subText: string;
+  /** What the column is, in its header's tooltip */
+  hint?: string;
+  className?: string;
+}[] = [
   { key: 'postedHours', label: 'Posted', text: 'text-timmie-600', subText: 'text-timmie-600/70' },
   { key: 'approvedHours', label: 'Approved', text: 'text-green-400', subText: 'text-green-400/70' },
   {
@@ -58,12 +70,27 @@ const STATUS_COLUMNS: { key: StatusKey; label: string; text: string; subText: st
     text: 'text-amber-400/60',
     subText: 'text-amber-400/40',
   },
-  // The stages add up to this, so it comes last
-  { key: 'hours', label: 'Total Hours', text: 'text-white', subText: 'text-gray-400' },
+  // The stages add up to this, so it comes after them
+  {
+    key: 'hours',
+    label: 'Spent Total',
+    text: 'text-white',
+    subText: 'text-gray-400',
+    hint: 'All time spent: Posted + Approved + Submitted + Unsubmitted',
+  },
+  // Not part of the spent total: the work still to do (the Planned card's hours)
+  {
+    key: 'futurePlannedHours',
+    label: 'Planned',
+    text: 'text-gray-400',
+    subText: 'text-gray-500',
+    hint: 'Work still planned from next week: Budget lines on the plan, not yet spent',
+    className: 'border-dark-600 border-l',
+  },
 ];
 
 // The Reports stage each column's hours are (none for the total: every stage)
-const COLUMN_STAGES: Record<StatusKey, ReportStage | null> = {
+const COLUMN_STAGES: Record<SpentKey, ReportStage | null> = {
   postedHours: 'posted',
   approvedHours: 'approved',
   submittedHours: 'submitted',
@@ -79,7 +106,7 @@ interface EntriesScope {
 }
 
 /** The Reports link listing the entries behind a cell, or null for none */
-type EntriesHref = (scope: EntriesScope, key: StatusKey) => string | null;
+type EntriesHref = (scope: EntriesScope, key: SpentKey) => string | null;
 
 // null = BC's own order (Job Task No. / Resource No.); otherwise a column, highest or lowest first
 type SortState = { key: StatusKey; dir: 'desc' | 'asc' } | null;
@@ -132,7 +159,8 @@ function SortableHeaders({
           key={col.key}
           className={cn(
             'w-24 px-3 py-3 text-right text-sm font-medium whitespace-nowrap',
-            col.text
+            col.text,
+            col.className
           )}
           aria-sort={ariaSort(col.key)}
         >
@@ -140,7 +168,11 @@ function SortableHeaders({
             type="button"
             onClick={() => onSort(next(col.key))}
             className="focus-visible:ring-timmie-500 inline-flex items-center gap-0.5 rounded hover:brightness-125 focus:outline-none focus-visible:ring-1"
-            title={`Sort by ${col.label.toLowerCase()}`}
+            title={
+              col.hint
+                ? `${col.hint}. Sort by ${col.label.toLowerCase()}`
+                : `Sort by ${col.label.toLowerCase()}`
+            }
           >
             {sort?.key === col.key &&
               (sort.dir === 'desc' ? (
@@ -172,13 +204,17 @@ function StatusCells({
     <>
       {STATUS_COLUMNS.map((col) => {
         const text = formatHours(row[col.key], col.key);
-        // Hours link to the entries behind them; a dash (none) doesn't
-        const href = scope && entriesHref && row[col.key] > 0 ? entriesHref(scope, col.key) : null;
+        // Hours link to the entries behind them; a dash (none) doesn't, nor does planned work
+        const href =
+          col.key !== 'futurePlannedHours' && scope && entriesHref && row[col.key] > 0
+            ? entriesHref(scope, col.key)
+            : null;
         return (
           <td
             key={col.key}
             className={cn(
               'px-3 text-right',
+              col.className,
               variant === 'sub' ? cn('py-2 text-sm', col.subText) : cn('py-3', col.text),
               variant === 'total' && 'font-bold',
               variant === 'row' && col.key === 'hours' && 'font-medium'

@@ -133,30 +133,36 @@ export interface StatusHours {
   pendingHours: number; // submittedHours + unsubmittedHours
 }
 
-interface TaskBreakdownItem extends StatusHours {
+// A breakdown row: its time by stage, and its Planned hours - the work still planned for it
+// (Resource Budget lines in weeks after this one, the same rule as futurePlannedHours)
+export interface BreakdownHours extends StatusHours {
+  futurePlannedHours: number;
+}
+
+interface TaskBreakdownItem extends BreakdownHours {
   taskNo: string;
   description: string;
   unitPrice?: number; // Unit price from Resource Card or Job Planning Lines
-  teamMembers?: (StatusHours & {
+  teamMembers?: (BreakdownHours & {
     resourceNo: string;
     name: string;
     unitPrice?: number;
   })[];
 }
 
-interface TeamBreakdownItem extends StatusHours {
+interface TeamBreakdownItem extends BreakdownHours {
   resourceNo: string;
   name: string;
   unitPrice?: number; // Unit price for this resource from Resource Card or Job Planning Lines
-  tasks?: (StatusHours & {
+  tasks?: (BreakdownHours & {
     taskNo: string;
     description: string;
   })[];
 }
 
-interface MonthBreakdownItem extends StatusHours {
+interface MonthBreakdownItem extends BreakdownHours {
   month: string; // YYYY-MM
-  tasks?: (StatusHours & {
+  tasks?: (BreakdownHours & {
     taskNo: string;
     description: string;
   })[];
@@ -508,6 +514,13 @@ export const projectDetailsService = {
     const estimateHoursByResource = new Map<string, number>();
     const futurePlannedHoursByResource = new Map<string, number>();
     const lastPlannedDateByResource = new Map<string, string>();
+    // The lines behind futurePlannedHours, for the breakdowns' Planned column
+    const futurePlannedLines: {
+      month: string;
+      taskNo: string;
+      resourceNo: string;
+      hours: number;
+    }[] = [];
     let forecastEndDate: string | undefined;
     const addHours = (map: Map<string, number>, resourceNo: string, hours: number) =>
       map.set(resourceNo, (map.get(resourceNo) ?? 0) + hours);
@@ -648,6 +661,12 @@ export const projectDetailsService = {
         // Same "after this week" rule as futurePlannedHours below
         if (weekStr > currentWeekStr) {
           addHours(futurePlannedHoursByResource, line.number, hours);
+          futurePlannedLines.push({
+            month: line.planningDate.slice(0, 7),
+            taskNo: line.jobTaskNo || 'no-task',
+            resourceNo: line.number,
+            hours,
+          });
           // YYYY-MM-DD strings compare correctly as text
           if (line.planningDate > (lastPlannedDateByResource.get(line.number) ?? '')) {
             lastPlannedDateByResource.set(line.number, line.planningDate);
@@ -831,11 +850,59 @@ export const projectDetailsService = {
       tally(pair, entry);
     }
 
+    // Planned: the future planned hours, summed per row and per child row (by person is
+    // futurePlannedHoursByResource, from the planning lines above). Each line lands in one
+    // row of every grouping, so each grouping's rows add up to futurePlannedHours.
+    // A task, person or month with planned work but no time yet still gets a row.
+    const futurePlannedHoursByTask = new Map<string, number>();
+    const futurePlannedHoursByTaskResource = new Map<string, number>(); // key: "taskNo|resourceNo"
+    const futurePlannedHoursByMonth = new Map<string, number>();
+    const futurePlannedHoursByMonthTask = new Map<string, number>(); // key: "YYYY-MM|taskNo"
+    for (const { month, taskNo, resourceNo, hours } of futurePlannedLines) {
+      addHours(futurePlannedHoursByTask, taskNo, hours);
+      addHours(futurePlannedHoursByTaskResource, `${taskNo}|${resourceNo}`, hours);
+      addHours(futurePlannedHoursByMonth, month, hours);
+      addHours(futurePlannedHoursByMonthTask, `${month}|${taskNo}`, hours);
+
+      if (!nameByResource.has(resourceNo)) {
+        nameByResource.set(resourceNo, resourcesByNumber.get(resourceNo)?.name || resourceNo);
+      }
+      let task = taskMap.get(taskNo);
+      if (!task) {
+        task = {
+          description: descriptionByTask.get(taskNo) ?? 'Unknown Task',
+          status: emptyStatus(),
+          members: new Map(),
+        };
+        taskMap.set(taskNo, task);
+      }
+      if (!task.members.has(resourceNo)) task.members.set(resourceNo, emptyStatus());
+
+      let member = teamMap.get(resourceNo);
+      if (!member) {
+        member = { name: nameByResource.get(resourceNo)!, status: emptyStatus(), tasks: new Map() };
+        teamMap.set(resourceNo, member);
+      }
+      if (!member.tasks.has(taskNo)) member.tasks.set(taskNo, emptyStatus());
+
+      let monthRow = monthMap.get(month);
+      if (!monthRow) {
+        monthRow = { status: emptyStatus(), tasks: new Map(), pairs: new Map() };
+        monthMap.set(month, monthRow);
+      }
+      if (!monthRow.tasks.has(taskNo)) monthRow.tasks.set(taskNo, emptyStatus());
+    }
+
+    // Most time first; rows with no time yet by their planned hours
+    const byHours = (a: BreakdownHours, b: BreakdownHours) =>
+      b.hours - a.hours || b.futurePlannedHours - a.futurePlannedHours;
+
     // Default order is by hours here; the table re-sorts into BC's own order for display
     const taskBreakdown: TaskBreakdownItem[] = Array.from(taskMap.entries())
       .map(([taskNo, data]) => ({
         taskNo,
         description: data.description,
+        futurePlannedHours: futurePlannedHoursByTask.get(taskNo) ?? 0,
         ...toStatusHours(
           data.status,
           [...data.members].reduce((sum, [res, t]) => sum + postedFor(taskNo, res, t), 0)
@@ -846,16 +913,19 @@ export const projectDetailsService = {
             resourceNo,
             name: nameByResource.get(resourceNo) ?? resourceNo,
             ...toStatusHours(t, postedFor(taskNo, resourceNo, t)),
+            futurePlannedHours:
+              futurePlannedHoursByTaskResource.get(`${taskNo}|${resourceNo}`) ?? 0,
             unitPrice: unitPriceByResource.get(resourceNo),
           }))
-          .sort((a, b) => b.hours - a.hours),
+          .sort(byHours),
       }))
-      .sort((a, b) => b.hours - a.hours);
+      .sort(byHours);
 
     const teamBreakdown: TeamBreakdownItem[] = Array.from(teamMap.entries())
       .map(([resourceNo, data]) => ({
         resourceNo,
         name: data.name,
+        futurePlannedHours: futurePlannedHoursByResource.get(resourceNo) ?? 0,
         ...toStatusHours(
           data.status,
           [...data.tasks].reduce((sum, [taskNo, t]) => sum + postedFor(taskNo, resourceNo, t), 0)
@@ -866,10 +936,12 @@ export const projectDetailsService = {
             taskNo,
             description: descriptionByTask.get(taskNo) ?? 'Unknown Task',
             ...toStatusHours(t, postedFor(taskNo, resourceNo, t)),
+            futurePlannedHours:
+              futurePlannedHoursByTaskResource.get(`${taskNo}|${resourceNo}`) ?? 0,
           }))
-          .sort((a, b) => b.hours - a.hours),
+          .sort(byHours),
       }))
-      .sort((a, b) => b.hours - a.hours);
+      .sort(byHours);
 
     // Months in date order; a month's (and its tasks') posted hours are the sum of its
     // task-person pairs', each capped at that pair's approved hours that month
@@ -887,6 +959,7 @@ export const projectDetailsService = {
         }
         return {
           month,
+          futurePlannedHours: futurePlannedHoursByMonth.get(month) ?? 0,
           ...toStatusHours(
             data.status,
             [...postedByTask.values()].reduce((sum, p) => sum + p, 0)
@@ -896,8 +969,9 @@ export const projectDetailsService = {
               taskNo,
               description: descriptionByTask.get(taskNo) ?? 'Unknown Task',
               ...toStatusHours(t, postedByTask.get(taskNo) ?? 0),
+              futurePlannedHours: futurePlannedHoursByMonthTask.get(`${month}|${taskNo}`) ?? 0,
             }))
-            .sort((a, b) => b.hours - a.hours),
+            .sort(byHours),
         };
       });
 
