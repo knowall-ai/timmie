@@ -859,17 +859,34 @@ export const projectDetailsService = {
     // futurePlannedHoursByResource, from the planning lines above). Each line lands in one
     // row of every grouping, so each grouping's rows add up to futurePlannedHours.
     // A task, person or month with planned work but no time yet still gets a row.
+    // Pairs are a Map of Maps, not a joined key: BC codes can contain "|", so a joined key
+    // could give ("A|B", "C") and ("A", "B|C") the same row
+    const addPairHours = (
+      map: Map<string, Map<string, number>>,
+      outer: string,
+      inner: string,
+      hours: number
+    ) => {
+      let row = map.get(outer);
+      if (!row) {
+        row = new Map();
+        map.set(outer, row);
+      }
+      addHours(row, inner, hours);
+    };
+    const getPairHours = (map: Map<string, Map<string, number>>, outer: string, inner: string) =>
+      map.get(outer)?.get(inner) ?? 0;
     const futurePlannedHoursByTask = new Map<string, number>();
-    const futurePlannedHoursByTaskResource = new Map<string, number>(); // key: "taskNo|resourceNo"
+    const futurePlannedHoursByTaskResource = new Map<string, Map<string, number>>(); // task, then resource
     const futurePlannedHoursByMonth = new Map<string, number>();
-    const futurePlannedHoursByMonthTask = new Map<string, number>(); // key: "YYYY-MM|taskNo"
+    const futurePlannedHoursByMonthTask = new Map<string, Map<string, number>>(); // month, then task
     for (const { month, taskNo, resourceNo, hours } of futurePlannedLines) {
       // A line with no hours adds nothing, so it makes no row either
       if (hours === 0) continue;
       addHours(futurePlannedHoursByTask, taskNo, hours);
-      addHours(futurePlannedHoursByTaskResource, `${taskNo}|${resourceNo}`, hours);
+      addPairHours(futurePlannedHoursByTaskResource, taskNo, resourceNo, hours);
       addHours(futurePlannedHoursByMonth, month, hours);
-      addHours(futurePlannedHoursByMonthTask, `${month}|${taskNo}`, hours);
+      addPairHours(futurePlannedHoursByMonthTask, month, taskNo, hours);
 
       if (!nameByResource.has(resourceNo)) {
         nameByResource.set(resourceNo, resourcesByNumber.get(resourceNo)?.name || resourceNo);
@@ -923,8 +940,7 @@ export const projectDetailsService = {
             resourceNo,
             name: nameByResource.get(resourceNo) ?? resourceNo,
             ...toStatusHours(t, postedFor(taskNo, resourceNo, t)),
-            futurePlannedHours:
-              futurePlannedHoursByTaskResource.get(`${taskNo}|${resourceNo}`) ?? 0,
+            futurePlannedHours: getPairHours(futurePlannedHoursByTaskResource, taskNo, resourceNo),
             unitPrice: unitPriceByResource.get(resourceNo),
           }))
           .sort(byHours),
@@ -946,8 +962,7 @@ export const projectDetailsService = {
             taskNo,
             description: descriptionByTask.get(taskNo) ?? 'Unknown Task',
             ...toStatusHours(t, postedFor(taskNo, resourceNo, t)),
-            futurePlannedHours:
-              futurePlannedHoursByTaskResource.get(`${taskNo}|${resourceNo}`) ?? 0,
+            futurePlannedHours: getPairHours(futurePlannedHoursByTaskResource, taskNo, resourceNo),
           }))
           .sort(byHours),
       }))
@@ -979,7 +994,7 @@ export const projectDetailsService = {
               taskNo,
               description: descriptionByTask.get(taskNo) ?? 'Unknown Task',
               ...toStatusHours(t, postedByTask.get(taskNo) ?? 0),
-              futurePlannedHours: futurePlannedHoursByMonthTask.get(`${month}|${taskNo}`) ?? 0,
+              futurePlannedHours: getPairHours(futurePlannedHoursByMonthTask, month, taskNo),
             }))
             .sort(byHours),
         };

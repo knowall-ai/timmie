@@ -184,6 +184,41 @@ describe('project analytics Planned column', () => {
     expect(a.monthBreakdown.map((m) => m.month)).toEqual(['2026-10']);
   });
 
+  it('keeps task and person codes containing "|" apart', async () => {
+    // BC codes can contain "|": ("A|B", "C") and ("A", "B|C") must not share a child row
+    client.getResources.mockResolvedValue([
+      { number: 'C', name: 'Contoso Person C' },
+      { number: 'B|C', name: 'Contoso Person D' },
+    ]);
+    client.getJobPlanningLines.mockResolvedValue([
+      planLine('A|B', 'C', '2026-10-26', 5),
+      planLine('A', 'B|C', '2026-10-27', 2),
+    ]);
+    const a = await projectDetailsService.getProjectAnalytics('PR00010');
+
+    const task = (no: string) => a.taskBreakdown.find((t) => t.taskNo === no)!;
+    expect(task('A|B').teamMembers).toEqual([
+      expect.objectContaining({ resourceNo: 'C', futurePlannedHours: 5 }),
+    ]);
+    expect(task('A').teamMembers).toEqual([
+      expect.objectContaining({ resourceNo: 'B|C', futurePlannedHours: 2 }),
+    ]);
+
+    const person = (no: string) => a.teamBreakdown.find((m) => m.resourceNo === no)!;
+    expect(person('C').tasks).toEqual([
+      expect.objectContaining({ taskNo: 'A|B', futurePlannedHours: 5 }),
+    ]);
+    expect(person('B|C').tasks).toEqual([
+      expect.objectContaining({ taskNo: 'A', futurePlannedHours: 2 }),
+    ]);
+
+    const october = a.monthBreakdown.find((m) => m.month === '2026-10')!;
+    expect(october.futurePlannedHours).toBe(7);
+    expect(
+      Object.fromEntries((october.tasks ?? []).map((t) => [t.taskNo, t.futurePlannedHours]))
+    ).toMatchObject({ 'A|B': 5, A: 2 });
+  });
+
   it('shows no planned hours and adds no rows when nothing is planned after this week', async () => {
     client.getJobPlanningLines.mockResolvedValue([planLine('100', 'R0010', '2026-10-14', 8)]);
     const a = await projectDetailsService.getProjectAnalytics('PR00010');
