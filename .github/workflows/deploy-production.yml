@@ -1,0 +1,23 @@
+name: Deploy to Production (retired)
+
+# Retired: release.yml is the only workflow that deploys.
+#
+# Older commits still contain the old version of this file, which deploys when
+# a v* tag is pushed, and anyone with write access can create a v* tag. So this
+# file stays at this path, and the workflow stays disabled in the repository's
+# Actions settings: a disabled workflow doesn't run on any ref, including a tag
+# on an old commit. Don't delete this file or re-enable the workflow.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  retired:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retired
+        run: |
+          echo "::error::This workflow is retired. Releases deploy from release.yml."
+          exit 1

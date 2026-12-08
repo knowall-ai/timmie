@@ -9,9 +9,10 @@ name: Release
 # runs.
 #
 # Pushing a tag deploys nothing: no workflow triggers on tags. The old
-# tag-triggered "Deploy to Production" workflow (deploy-production.yml) is also
-# disabled in the repository's Actions settings, because older commits still
-# contain it and a tag on one of them would otherwise start it.
+# tag-triggered "Deploy to Production" workflow is kept as a retired stub at
+# deploy-production.yml and disabled in the repository's Actions settings,
+# because older commits still contain its tag trigger and a tag on one of
+# them would otherwise start it.
 #
 # Recovery, when a release was tagged but didn't deploy. Only someone with the
 # maintain or admin role can do either, and only for the version main is on

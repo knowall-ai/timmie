@@ -169,7 +169,7 @@ These GitHub Actions workflows build and deploy Timmie:
 * `.github/workflows/ci.yml` runs format, lint, type check, unit tests and a build on every PR.
 * `.github/workflows/release.yml` runs on every push to `main`. When the push is a merged release PR, it tags the merge commit `vX.Y.Z` and deploys it to the `timmie-knowall` App Service (see <<Release Workflow>>). Any other push to `main` doesn't deploy. It is the only workflow that deploys.
 
-Pushing a tag deploys nothing. The old tag-triggered *Deploy to Production* workflow (`deploy-production.yml`) has been removed and is disabled in the repository's Actions settings: older commits still contain it, and a `v*` tag on one of them would otherwise start it. Keep it disabled.
+Pushing a tag deploys nothing. The old tag-triggered *Deploy to Production* workflow is retired: `deploy-production.yml` is now a stub that does nothing, and the workflow is disabled in the repository's Actions settings. Older commits still contain its tag trigger, and anyone with write access can create a `v*` tag, so keep the stub at that path and keep the workflow disabled: a disabled workflow doesn't run on any ref.
 
 The deploy uses these repository secrets:
 
