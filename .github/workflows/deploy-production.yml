@@ -7,8 +7,9 @@ on:
       - 'v*'
   # Called by release-tag.yml once it has tagged a merged release PR. A tag
   # created with GITHUB_TOKEN doesn't trigger the push above, so this is the
-  # only way that tag deploys. workflow_call can't be started by hand; only a
-  # workflow in this repository can call it.
+  # only way that tag deploys. workflow_call can't be started by hand from the
+  # Actions tab. Another repository's workflow could call it, but only with
+  # that repository's own token and secrets, never this one's.
   workflow_call:
     inputs:
       tag:
@@ -41,16 +42,29 @@ jobs:
             # Started by a tag push.
             tag="${GITHUB_REF#refs/tags/}"
           else
-            # Called by release-tag.yml: check the tag is a plain vX.Y.Z on
-            # exactly the commit being deployed, and still the newest release
-            # (so two releases merged close together never deploy out of order).
             tag="$INPUT_TAG"
-            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a vX.Y.Z tag"; exit 1; }
-            target=$(gh api "repos/$REPO/git/ref/tags/$tag" --jq 'select(.object.type == "commit") | .object.sha')
+          fi
+          part='(0|[1-9][0-9]*)'
+          [[ "$tag" =~ ^v$part\.$part\.$part$ ]] || { echo "::error::Not a vX.Y.Z tag"; exit 1; }
+
+          if [ -n "$INPUT_TAG" ]; then
+            # Called by release-tag.yml. Check the tag is on exactly the commit
+            # being deployed, is still the newest release, and matches main's
+            # version. So two releases merged close together never deploy out
+            # of order, and re-running an old release's deploy can't roll
+            # production back.
+            target=""
+            for attempt in 1 2 3; do
+              target=$(gh api "repos/$REPO/git/ref/tags/$tag" --jq 'select(.object.type == "commit") | .object.sha' 2>/dev/null) || target=""
+              if [ -n "$target" ]; then break; fi
+              if [ "$attempt" -lt 3 ]; then sleep 5; fi
+            done
             [ "$target" = "$GITHUB_SHA" ] || { echo "::error::$tag doesn't point at ${GITHUB_SHA}"; exit 1; }
             newest=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref' \
               | sed -n 's#^refs/tags/\(v[0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$#\1#p' | sort -V | tail -n 1)
-            [ "$newest" = "$tag" ] || { echo "::error::$newest is newer than $tag, so $tag isn't deployed"; exit 1; }
+            [ "$newest" = "$tag" ] || { echo "::error::A newer release tag exists, so $tag isn't deployed"; exit 1; }
+            main_version=$(gh api "repos/$REPO/contents/package.json?ref=main" -H "Accept: application/vnd.github.raw" | jq -r '.version | strings') || main_version=""
+            [ "v$main_version" = "$tag" ] || { echo "::error::main's package.json is no longer at $tag, so it isn't deployed"; exit 1; }
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
@@ -99,9 +113,11 @@ jobs:
       - name: Create GitHub deployment
         id: create_deployment
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         with:
           script: |
-            const tag = '${{ steps.release.outputs.tag }}';
+            const tag = process.env.RELEASE_TAG;
             const url = 'https://gettimm.ie';
 
             // Create deployment
@@ -148,12 +164,14 @@ jobs:
       - name: Update deployment status
         if: always()
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         with:
           script: |
             const deploymentId = '${{ steps.create_deployment.outputs.deployment_id }}';
             const url = '${{ steps.create_deployment.outputs.url }}';
             const success = '${{ job.status }}' === 'success';
-            const tag = '${{ steps.release.outputs.tag }}';
+            const tag = process.env.RELEASE_TAG;
 
             // Update deployment status
             await github.rest.repos.createDeploymentStatus({

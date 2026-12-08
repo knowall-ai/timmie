@@ -78,10 +78,14 @@ git switch -c release/v1.2.1                # release/v<new version>
 npm version patch --no-git-tag-version      # or minor / major; bumps package.json only
 git commit -am "chore: release v1.2.1"
 git push -u origin release/v1.2.1
-gh pr create --fill                         # title exactly "chore: release v1.2.1"
+gh pr create --title "chore: release v1.2.1" --body "Bumps the version in package.json to 1.2.1. Merging this PR tags v1.2.1 and deploys it to production.
+
+## Test plan
+
+N/A — version bump only; the merge tags and deploys v1.2.1."
 ```
 
-The PR must change only the `"version"` line of `package.json`. When a maintainer merges it, `.github/workflows/release-tag.yml` tags the merge commit `v1.2.1` and calls `deploy-production.yml`. Any other change in the PR, a different branch name or title, or a merge by someone without the maintain or admin role means no tag and no deploy (the run logs `No release tag: <reason>`). See `docs/DEPLOYMENT.adoc` → Release Workflow.
+The PR must change only the `"version"` line of `package.json`. When a maintainer merges it, `.github/workflows/release-tag.yml` tags the merge commit `v1.2.1` and calls `deploy-production.yml`. Any other change in the PR, a different branch name or title, a newer release already merged, or a merge by someone without the maintain or admin role means no tag and no deploy (the run logs `No release tag: <reason>`). See `docs/DEPLOYMENT.adoc` → Release Workflow.
 
 ## Troubleshooting Documentation
 

@@ -197,8 +197,13 @@ npm version patch --no-git-tag-version   # or minor / major
 git commit -am "chore: release v1.2.1"
 git push -u origin release/v1.2.1
 
-# 4. Open the PR. Its title must be exactly "chore: release v1.2.1".
-gh pr create --fill
+# 4. Open the PR. The title must be exactly "chore: release v1.2.1", and
+#    PR Lint needs a body with a "## Test plan" section.
+gh pr create --title "chore: release v1.2.1" --body "Bumps the version in package.json to 1.2.1. Merging this PR tags v1.2.1 and deploys it to production.
+
+## Test plan
+
+N/A — version bump only; the merge tags and deploys v1.2.1."
 ----
 
 Then a maintainer reviews and merges the PR. Don't tag anything yourself.
@@ -208,7 +213,7 @@ Then a maintainer reviews and merges the PR. Don't tag anything yourself.
 `.github/workflows/release-tag.yml` runs on every push to `main`. It creates the tag `v1.2.1` on the merge commit only when all of these hold, and otherwise ends with a `No release tag: <reason>` line in its log:
 
 . The push added one commit to `main` (not forced), and that commit's diff against its parent changes only the `"version"` line of `package.json`.
-. The new version is a plain `X.Y.Z`, greater than the newest `vX.Y.Z` tag.
+. The new version is a plain `X.Y.Z` (no leading zeros), greater than the newest `vX.Y.Z` tag, and still the version in `package.json` on `main` when the workflow runs.
 . The tag `v1.2.1` doesn't exist yet. An existing tag is never moved or recreated.
 . The commit is the merge of a PR from `release/v1.2.1` in this repository, titled `chore: release v1.2.1`, merged into `main` by someone with the maintain or admin role.
 
@@ -218,7 +223,9 @@ Once the tag exists, the same workflow calls `deploy-production.yml`, which depl
 
 The deploy checks that the tag points at the merge commit and is still the newest release, so two releases merged close together never deploy out of order.
 
-If the deploy fails after the tag was created, use *Re-run failed jobs* on that *Release tag* run. *Re-run all jobs* won't deploy: the tag already exists, so the check stops there.
+The deploy checks the same again just before it runs: the tag is still the newest release and `main` is still at that version. Re-running an old release's run therefore never rolls production back.
+
+If the deploy fails after the tag was created, use *Re-run failed jobs* on that *Release tag* run. *Re-run all jobs* won't deploy: the tag already exists, so the check stops there. If the tag exists but its deploy can't be re-run (for example, the run is too old), a maintainer deletes the tag and pushes it again by hand (see below); that push deploys it.
 
 === Pushing a tag by hand
 
@@ -247,7 +254,7 @@ git push origin v1.2.1
 
 | Push a `v*` tag by hand (deploys it)
 | Maintain or admin
-| The *Release tags: maintainers only* tag ruleset limits creating, moving and deleting `v*` tags to these roles, plus the GitHub Actions app so `release-tag.yml` can create the tag.
+| The *Release tags: maintainers only* tag ruleset limits creating, moving and deleting `v*` tags to these roles. It also lets the GitHub Actions app through, so `release-tag.yml` can create the tag. That bypass applies to any workflow running with a write token, which is why the other workflows use read-only tokens. A tag created by a workflow doesn't deploy by itself.
 
 | Approve a production deploy at an environment gate
 | (not configured)
