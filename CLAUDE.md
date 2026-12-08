@@ -70,17 +70,24 @@ CI/CD runs these checks automatically on every PR via GitHub Actions.
 
 The app version is displayed in the footer (from `package.json` via `NEXT_PUBLIC_APP_VERSION`).
 
-To create a release:
+To release, open a release PR. Merging it is the only way to deploy: it tags and deploys the release. Pushing a tag deploys nothing.
 
 ```bash
-npm version patch   # Bug fix: 1.2.0 → 1.2.1
-npm version minor   # New feature: 1.2.0 → 1.3.0
-npm version major   # Breaking change: 1.2.0 → 2.0.0
+git switch main && git pull --ff-only
+git switch -c release/v1.2.1                # release/v<new version>
+npm version patch --no-git-tag-version      # or minor / major; bumps package.json only
+git commit -am "chore: release v1.2.1"
+git push -u origin release/v1.2.1
+gh pr create --title "chore: release v1.2.1" --body "Bumps the version in package.json to 1.2.1. Merging this PR tags v1.2.1 and deploys it to production.
 
-git push && git push --tags  # Deploy to production
+## Test plan
+
+N/A — version bump only; the merge tags and deploys v1.2.1."
 ```
 
-The `npm version` command updates `package.json`, creates a commit, and creates a git tag. Pushing the tag triggers the production deployment workflow.
+The PR must change only the `"version"` line of `package.json`. When a maintainer merges it, `.github/workflows/release.yml` tags the merge commit `v1.2.1` and deploys it. Any other change in the PR, or a different branch name or title, means no release (the run logs `No release: <reason>`); a newer release already merged, or a merge by someone without the maintain or admin role, means no deploy.
+
+If a release tagged but didn't deploy, a maintainer re-runs its _Release_ run, or runs `gh workflow run release.yml --ref main -f version=1.2.1`. Either way only the version on `main` can deploy. See `docs/DEPLOYMENT.adoc` → Release Workflow.
 
 ## Troubleshooting Documentation
 

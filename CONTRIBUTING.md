@@ -15,6 +15,10 @@ Each PR needs:
 - a `## Test plan` section
 - a `## Screenshots` section (for `feat`/`fix`/`perf`/`refactor`/`style`): before/after images for UI changes, or `N/A — <reason>` when nothing visible changed. Commit images under `docs/images/pr/` and link them via `raw.githubusercontent.com` URLs at the commit SHA.
 
+## Releasing
+
+Open a release PR from `release/vX.Y.Z`, titled `chore: release vX.Y.Z`, that changes only the `"version"` line of `package.json`. When a maintainer merges the PR, it is tagged and deployed automatically. That is the only way to deploy: pushing a tag deploys nothing. If a release tagged but didn't deploy, a maintainer re-runs its _Release_ run or runs the workflow for that version. See [Release Workflow](docs/DEPLOYMENT.adoc#release-workflow).
+
 ## No client data, anywhere
 
 **This repository is public.** Never include real client or customer data in PR titles or descriptions, issues, commit messages, code comments, test data, docs, or screenshots.

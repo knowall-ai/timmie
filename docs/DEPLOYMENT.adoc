@@ -164,10 +164,12 @@ Set `FRONT_DOOR_ID` to the same ID (Front Door profile → *Overview* → *Front
 
 == CI/CD Pipeline (GitHub Actions)
 
-Two workflows run on GitHub Actions:
+These GitHub Actions workflows build and deploy Timmie:
 
 * `.github/workflows/ci.yml` runs format, lint, type check, unit tests and a build on every PR.
-* `.github/workflows/deploy-production.yml` deploys to the `timmie-knowall` App Service when a `v*` tag is pushed (see <<Release Workflow>>). Pushing to `main` doesn't deploy.
+* `.github/workflows/release.yml` runs on every push to `main`. When the push is a merged release PR, it tags the merge commit `vX.Y.Z` and deploys it to the `timmie-knowall` App Service (see <<Release Workflow>>). Any other push to `main` doesn't deploy. It is the only workflow that deploys.
+
+Pushing a tag deploys nothing. The old tag-triggered *Deploy to Production* workflow is retired: `deploy-production.yml` is now a stub that does nothing, and the workflow is disabled in the repository's Actions settings. Older commits still contain its tag trigger, and anyone with write access can create a `v*` tag, so keep the stub at that path and keep the workflow disabled: a disabled workflow doesn't run on any ref.
 
 The deploy uses these repository secrets:
 
@@ -179,76 +181,67 @@ The deploy uses these repository secrets:
 
 The application version is displayed in the footer and pulled from `package.json` at build time via `NEXT_PUBLIC_APP_VERSION`.
 
+A release is a pull request that bumps the version. A maintainer merging it is the approval, and the only way to deploy: a workflow tags the merge commit and deploys it. Nobody pushes a tag, and pushing one deploys nothing.
+
 === Creating a Release
 
-Use npm's built-in version command to bump the version and create a git tag:
-
 [source,bash]
 ----
-# Patch release (1.2.0 → 1.2.1) - bug fixes
-npm version patch
-
-# Minor release (1.2.0 → 1.3.0) - new features
-npm version minor
-
-# Major release (1.2.0 → 2.0.0) - breaking changes
-npm version major
-----
-
-This command:
-
-1. Updates the `version` field in `package.json`
-2. Creates a git commit with message `v1.2.1` (or whatever version)
-3. Creates a git tag `v1.2.1`
-
-=== Deploying a Release
-
-After bumping the version:
-
-[source,bash]
-----
-# Push the commit and tag to trigger production deployment
-git push && git push --tags
-----
-
-The production deployment workflow triggers on release tags (`v*`), which builds and deploys to production with the new version number displayed in the footer.
-
-NOTE: `main` is protected and direct pushes are blocked for non-admins. The
-one-liner above only works for repository admins (who can bypass branch
-protection). Other contributors must release via a PR — see the next section.
-
-=== Releasing as a non-admin (via PR)
-
-Non-admin contributors cannot push the version-bump commit directly to `main`.
-The release flow becomes:
-
-[source,bash]
-----
-# 1. Branch and bump the version in package.json only.
-#    --no-git-tag-version skips the commit + tag — we don't tag yet because
-#    the PR is likely to be squash- or rebase-merged, which rewrites the SHA
-#    and would leave any pre-created tag pointing at a commit that never
-#    lands on main.
+# 1. Branch from an up-to-date main, named release/v<new version>.
+git switch main && git pull --ff-only
 git switch -c release/v1.2.1
+
+# 2. Bump the version in package.json only (no commit, no tag).
 npm version patch --no-git-tag-version   # or minor / major
 
-# 2. Commit the version bump and push the branch.
+# 3. Commit with exactly this message and push the branch.
 git commit -am "chore: release v1.2.1"
 git push -u origin release/v1.2.1
 
-# 3. Open a PR for review and merge it via the normal flow.
-#    Either install the GitHub CLI (https://cli.github.com) and run:
-gh pr create --fill
-#    …or open the PR from the branch page in the GitHub web UI.
+# 4. Open the PR. The title must be exactly "chore: release v1.2.1", and
+#    PR Lint needs a body with a "## Test plan" section.
+gh pr create --title "chore: release v1.2.1" --body "Bumps the version in package.json to 1.2.1. Merging this PR tags v1.2.1 and deploys it to production.
 
-# 4. After the PR is merged, tag the merge commit on main and push the tag.
-git switch main && git pull --ff-only
-git tag v1.2.1
-git push origin v1.2.1
+## Test plan
+
+N/A — version bump only; the merge tags and deploys v1.2.1."
 ----
 
-The tag push triggers the production deployment workflow, just as for the
-admin one-liner.
+Then a maintainer reviews and merges the PR. Don't tag anything yourself.
+
+=== What happens when it merges
+
+`.github/workflows/release.yml` (*Release* in the Actions tab) runs on every push to `main`. Its check job ends with a `No release: <reason>` line, and nothing else runs, unless the push is a release:
+
+. The push added one commit to `main` (not forced), and that commit's diff against its parent changes only the `"version"` line of `package.json`.
+. The new version is a plain `X.Y.Z` (no leading zeros), and still the version in `package.json` on `main` when the workflow runs.
+. The commit is the merge of a PR from `release/v1.2.1` in this repository, titled `chore: release v1.2.1`, into `main`.
+
+For a release, the run fails (red, with the reason) unless all of these hold too:
+
+. The PR was merged by someone with the maintain or admin role, and whoever started the run (by merging, re-running or dispatching it) has one of those roles too.
+. No `vX.Y.Z` tag newer than `v1.2.1` exists.
+. The tag `v1.2.1` doesn't exist yet, or is already on the merge commit. A tag on another commit is never moved.
+
+Then the run creates the tag `v1.2.1` on the merge commit and deploys that commit. Just before deploying, the deploy job checks again: the tag is on exactly that commit and is the newest `vX.Y.Z` tag, `main` contains the commit and is still at that version, and whoever started that attempt has the maintain or admin role. So two releases merged close together never deploy out of order, and re-running an old release never rolls production back.
+
+Deploys never overlap (the deploy job's concurrency group). If one release's deploy is still waiting when a newer one queues, GitHub cancels the waiting one, and the newer release deploys.
+
+=== When a release tagged but didn't deploy
+
+A maintainer or admin can redeploy the release `main` is on now. Either way it's re-checked as above, so nothing older can be deployed this way.
+
+* *Re-run the release's run*: open its *Release* run in the Actions tab and choose *Re-run failed jobs* (only the failed deploy runs again) or *Re-run all jobs* (the check runs again; a tag already on the commit is fine).
+* *Run the workflow*: if the run can't be re-run (GitHub allows re-runs for 30 days), use *Release* → *Run workflow* on `main` with the version, or:
++
+[source,bash]
+----
+gh workflow run release.yml --ref main -f version=1.2.1
+----
++
+It finds the merged release PR for `v1.2.1`, and checks its merge commit exactly as a merge does.
+
+If the run says another tag is in the way (a `v*` tag newer than the release, or `v1.2.1` on a different commit), check where it came from. Anyone with write access can create a `v*` tag, though it deploys nothing; only maintainers and admins can move or delete one. If it isn't a genuine release, a maintainer deletes it (`git push origin :refs/tags/v1.2.1`), then re-runs the release.
 
 === Who can deploy what
 
@@ -256,22 +249,36 @@ admin one-liner.
 |===
 | Action | Permission required | Notes
 
-| Bump version + push to `main` (admin one-liner)
-| Repo admin
-| Branch protection blocks the direct push for non-admins.
-
-| Push a `v*` tag to trigger production deploy
+| Open a release PR
 | Repo write
-| Tags are not gated by branch protection — anyone with write access can push *any* `v*` tag and trigger the production deploy. There is no enforcement that the tagged commit is reachable from `main`; team convention is to tag merge commits on `main` only.
+| Agents and contributors open the PR; it deploys nothing by itself.
+
+| Merge a release PR (tags and deploys it)
+| Maintain or admin
+| `main` needs a code owner's approval. A release PR merged by anyone without the maintain or admin role isn't deployed; open a new release PR for a maintainer to merge.
+
+| Redeploy the current release (re-run or *Run workflow*)
+| Maintain or admin
+| Only the version on `main`, re-checked in full.
+
+| Create a `v*` tag
+| Repo write
+| Deploys nothing. The `release.yml` workflow creates release tags with its own token.
+
+| Move or delete a `v*` tag
+| Maintain or admin
+| The *Release tags: no moves or deletes* tag ruleset.
 
 | Approve a production deploy at an environment gate
 | (not configured)
-| `deploy-production.yml` does not declare `environment: production` on its job, so adding required reviewers to the `production` Actions environment would not currently pause the workflow. To add an approval gate, set `environment: production` on the deploy job and configure required reviewers.
+| The deploy job doesn't declare `environment: production`, so adding required reviewers to the `production` Actions environment would not currently pause it. To add an approval gate, set `environment: production` on the deploy job in `release.yml` and configure required reviewers.
 |===
+
+The deploy secrets are repository secrets, so a workflow that someone with write access pushes on their own branch could read them. Moving them into the `production` environment, limited to `main`, would close that; it isn't done yet.
 
 == Testing a PR
 
-Timmie is a single App Service (`timmie-knowall`) on a Basic (B1) plan, with no deployment slots or preview environments. Test a PR locally before merging: check out its branch and run `bun run dev` (see the README). Production only changes when a `v*` release tag is pushed.
+Timmie is a single App Service (`timmie-knowall`) on a Basic (B1) plan, with no deployment slots or preview environments. Test a PR locally before merging: check out its branch and run `bun run dev` (see the README). Production only changes when a maintainer merges a release PR (see <<Release Workflow>>).
 
 == Manual Deployment
 
