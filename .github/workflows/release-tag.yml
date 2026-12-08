@@ -82,8 +82,16 @@ jobs:
           part='(0|[1-9][0-9]*)'
           [[ "$version" =~ ^$part\.$part\.$part$ ]] || skip "the new version isn't X.Y.Z"
           tag="v$version"
-          main_version=$(gh api "repos/$REPO/contents/package.json?ref=main" -H "Accept: application/vnd.github.raw" | jq -r '.version | strings') || main_version=""
-          [ "$main_version" = "$version" ] || skip "main's package.json is no longer at $version"
+          # An API error here fails the job (red) rather than skipping quietly.
+          main_version=""
+          for attempt in 1 2 3; do
+            if main_json=$(gh api "repos/$REPO/contents/package.json?ref=main" -H "Accept: application/vnd.github.raw"); then
+              main_version=$(jq -r '.version | strings' <<<"$main_json") || main_version=""
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep 5; else echo "::error::Couldn't read package.json on main"; exit 1; fi
+          done
+          [ "$main_version" = "$version" ] || skip "main's package.json is no longer at $version (a newer release has been merged)"
 
           refs=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref')
           # 3. The tag doesn't exist yet (the create call below also refuses to

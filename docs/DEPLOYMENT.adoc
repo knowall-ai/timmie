@@ -229,7 +229,7 @@ If the deploy fails after the tag was created, use *Re-run failed jobs* on that 
 
 === Pushing a tag by hand
 
-A maintainer can still push a `v*` tag directly (for example to deploy a fix when the workflow is unavailable). `deploy-production.yml` deploys any `v*` tag pushed by a person:
+A maintainer can still push a `v*` tag directly (for example to deploy a fix when the workflow is unavailable). `deploy-production.yml` deploys a plain `vX.Y.Z` tag pushed by a person (other `v*` names fail its first step):
 
 [source,bash]
 ----
