@@ -17,7 +17,7 @@ Each PR needs:
 
 ## Releasing
 
-Open a release PR from `release/vX.Y.Z`, titled `chore: release vX.Y.Z`, that changes only the `"version"` line of `package.json`. Don't push a tag: when a maintainer merges the PR, it is tagged and deployed automatically. See [Release Workflow](docs/DEPLOYMENT.adoc#release-workflow).
+Open a release PR from `release/vX.Y.Z`, titled `chore: release vX.Y.Z`, that changes only the `"version"` line of `package.json`. When a maintainer merges the PR, it is tagged and deployed automatically. That is the only way to deploy: pushing a tag deploys nothing. If a release tagged but didn't deploy, a maintainer re-runs its _Release_ run or runs the workflow for that version. See [Release Workflow](docs/DEPLOYMENT.adoc#release-workflow).
 
 ## No client data, anywhere
 

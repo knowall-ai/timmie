@@ -167,8 +167,9 @@ Set `FRONT_DOOR_ID` to the same ID (Front Door profile → *Overview* → *Front
 These GitHub Actions workflows build and deploy Timmie:
 
 * `.github/workflows/ci.yml` runs format, lint, type check, unit tests and a build on every PR.
-* `.github/workflows/release-tag.yml` runs on every push to `main`. When the push is a merged release PR, it tags the merge commit `vX.Y.Z` and calls the deploy (see <<Release Workflow>>). Any other push to `main` doesn't deploy.
-* `.github/workflows/deploy-production.yml` deploys to the `timmie-knowall` App Service, when `release-tag.yml` calls it or when a maintainer pushes a `v*` tag.
+* `.github/workflows/release.yml` runs on every push to `main`. When the push is a merged release PR, it tags the merge commit `vX.Y.Z` and deploys it to the `timmie-knowall` App Service (see <<Release Workflow>>). Any other push to `main` doesn't deploy. It is the only workflow that deploys.
+
+Pushing a tag deploys nothing. The old tag-triggered *Deploy to Production* workflow (`deploy-production.yml`) has been removed and is disabled in the repository's Actions settings: older commits still contain it, and a `v*` tag on one of them would otherwise start it. Keep it disabled.
 
 The deploy uses these repository secrets:
 
@@ -180,7 +181,7 @@ The deploy uses these repository secrets:
 
 The application version is displayed in the footer and pulled from `package.json` at build time via `NEXT_PUBLIC_APP_VERSION`.
 
-A release is a pull request that bumps the version. Merging it is the approval: a workflow tags the merge commit and deploys it, so nobody needs to push a tag.
+A release is a pull request that bumps the version. A maintainer merging it is the approval, and the only way to deploy: a workflow tags the merge commit and deploys it. Nobody pushes a tag, and pushing one deploys nothing.
 
 === Creating a Release
 
@@ -210,33 +211,37 @@ Then a maintainer reviews and merges the PR. Don't tag anything yourself.
 
 === What happens when it merges
 
-`.github/workflows/release-tag.yml` runs on every push to `main`. It creates the tag `v1.2.1` on the merge commit only when all of these hold, and otherwise ends with a `No release tag: <reason>` line in its log:
+`.github/workflows/release.yml` (*Release* in the Actions tab) runs on every push to `main`. Its check job ends with a `No release: <reason>` line, and nothing else runs, unless the push is a release:
 
 . The push added one commit to `main` (not forced), and that commit's diff against its parent changes only the `"version"` line of `package.json`.
-. The new version is a plain `X.Y.Z` (no leading zeros), greater than the newest `vX.Y.Z` tag, and still the version in `package.json` on `main` when the workflow runs.
-. The tag `v1.2.1` doesn't exist yet. An existing tag is never moved or recreated.
-. The commit is the merge of a PR from `release/v1.2.1` in this repository, titled `chore: release v1.2.1`, merged into `main` by someone with the maintain or admin role.
+. The new version is a plain `X.Y.Z` (no leading zeros), and still the version in `package.json` on `main` when the workflow runs.
+. The commit is the merge of a PR from `release/v1.2.1` in this repository, titled `chore: release v1.2.1`, into `main`.
 
-So a release PR that also changes code, or is merged by a contributor without the maintain or admin role, isn't tagged.
+For a release, the run fails (red, with the reason) unless all of these hold too:
 
-Once the tag exists, the same workflow calls `deploy-production.yml`, which deploys that tag to production. The run shows under *Release tag* in the Actions tab, not under *Deploy to Production*. A tag created by a workflow's `GITHUB_TOKEN` doesn't start other workflows, so the deploy is called directly rather than by the tag push.
+. The PR was merged by someone with the maintain or admin role, and whoever started the run (by merging, re-running or dispatching it) has one of those roles too.
+. No `vX.Y.Z` tag newer than `v1.2.1` exists.
+. The tag `v1.2.1` doesn't exist yet, or is already on the merge commit. A tag on another commit is never moved.
 
-The deploy checks that the tag points at the merge commit and is still the newest release, so two releases merged close together never deploy out of order.
+Then the run creates the tag `v1.2.1` on the merge commit and deploys that commit. Just before deploying, the deploy job checks again: the tag is on exactly that commit and is the newest `vX.Y.Z` tag, `main` contains the commit and is still at that version, and whoever started that attempt has the maintain or admin role. So two releases merged close together never deploy out of order, and re-running an old release never rolls production back.
 
-The deploy checks the same again just before it runs: the tag is still the newest release and `main` is still at that version. Re-running an old release's run therefore never rolls production back.
+Deploys never overlap (the deploy job's concurrency group). If one release's deploy is still waiting when a newer one queues, GitHub cancels the waiting one, and the newer release deploys.
 
-If the deploy fails after the tag was created, use *Re-run failed jobs* on that *Release tag* run. *Re-run all jobs* won't deploy: the tag already exists, so the check stops there. If the tag exists but its deploy can't be re-run (for example, the run is too old), a maintainer deletes the tag and pushes it again by hand (see below); that push deploys it.
+=== When a release tagged but didn't deploy
 
-=== Pushing a tag by hand
+A maintainer or admin can redeploy the release `main` is on now. Either way it's re-checked as above, so nothing older can be deployed this way.
 
-A maintainer can still push a `v*` tag directly (for example to deploy a fix when the workflow is unavailable). `deploy-production.yml` deploys a plain `vX.Y.Z` tag pushed by a person (other `v*` names fail its first step):
-
+* *Re-run the release's run*: open its *Release* run in the Actions tab and choose *Re-run failed jobs* (only the failed deploy runs again) or *Re-run all jobs* (the check runs again; a tag already on the commit is fine).
+* *Run the workflow*: if the run can't be re-run (GitHub allows re-runs for 30 days), use *Release* → *Run workflow* on `main` with the version, or:
++
 [source,bash]
 ----
-git switch main && git pull --ff-only
-git tag v1.2.1
-git push origin v1.2.1
+gh workflow run release.yml --ref main -f version=1.2.1
 ----
++
+It finds the merged release PR for `v1.2.1`, and checks its merge commit exactly as a merge does.
+
+If the run says another tag is in the way (a `v*` tag newer than the release, or `v1.2.1` on a different commit), check where it came from. Anyone with write access can create a `v*` tag, though it deploys nothing; only maintainers and admins can move or delete one. If it isn't a genuine release, a maintainer deletes it (`git push origin :refs/tags/v1.2.1`), then re-runs the release.
 
 === Who can deploy what
 
@@ -250,20 +255,30 @@ git push origin v1.2.1
 
 | Merge a release PR (tags and deploys it)
 | Maintain or admin
-| `main` needs a code owner's approval. The tag workflow ignores a release PR merged by anyone without the maintain or admin role.
+| `main` needs a code owner's approval. A release PR merged by anyone without the maintain or admin role isn't deployed; open a new release PR for a maintainer to merge.
 
-| Push a `v*` tag by hand (deploys it)
+| Redeploy the current release (re-run or *Run workflow*)
 | Maintain or admin
-| The *Release tags: maintainers only* tag ruleset limits creating, moving and deleting `v*` tags to these roles. It also lets the GitHub Actions app through, so `release-tag.yml` can create the tag. That bypass applies to any workflow running with a write token, which is why the other workflows use read-only tokens. A tag created by a workflow doesn't deploy by itself.
+| Only the version on `main`, re-checked in full.
+
+| Create a `v*` tag
+| Repo write
+| Deploys nothing. The `release.yml` workflow creates release tags with its own token.
+
+| Move or delete a `v*` tag
+| Maintain or admin
+| The *Release tags: no moves or deletes* tag ruleset.
 
 | Approve a production deploy at an environment gate
 | (not configured)
-| `deploy-production.yml` does not declare `environment: production` on its job, so adding required reviewers to the `production` Actions environment would not currently pause the workflow. To add an approval gate, set `environment: production` on the deploy job and configure required reviewers.
+| The deploy job doesn't declare `environment: production`, so adding required reviewers to the `production` Actions environment would not currently pause it. To add an approval gate, set `environment: production` on the deploy job in `release.yml` and configure required reviewers.
 |===
+
+The deploy secrets are repository secrets, so a workflow that someone with write access pushes on their own branch could read them. Moving them into the `production` environment, limited to `main`, would close that; it isn't done yet.
 
 == Testing a PR
 
-Timmie is a single App Service (`timmie-knowall`) on a Basic (B1) plan, with no deployment slots or preview environments. Test a PR locally before merging: check out its branch and run `bun run dev` (see the README). Production only changes when a release is tagged (see <<Release Workflow>>).
+Timmie is a single App Service (`timmie-knowall`) on a Basic (B1) plan, with no deployment slots or preview environments. Test a PR locally before merging: check out its branch and run `bun run dev` (see the README). Production only changes when a maintainer merges a release PR (see <<Release Workflow>>).
 
 == Manual Deployment
 

@@ -1,0 +1,455 @@
+name: Release
+
+# The only way Timmie deploys to production.
+#
+# On a push to main: when the push is a release PR ("chore: release vX.Y.Z"
+# from release/vX.Y.Z, changing only package.json's version line) merged by a
+# maintainer or admin, tag the merge commit vX.Y.Z and deploy it. Every other
+# push ends in the check job with a "No release: <why>" line and nothing else
+# runs.
+#
+# Pushing a tag deploys nothing: no workflow triggers on tags. The old
+# tag-triggered "Deploy to Production" workflow (deploy-production.yml) is also
+# disabled in the repository's Actions settings, because older commits still
+# contain it and a tag on one of them would otherwise start it.
+#
+# Recovery, when a release was tagged but didn't deploy. Only someone with the
+# maintain or admin role can do either, and only for the version main is on
+# now, so neither can roll production back:
+#   - Re-run failed jobs, or Re-run all jobs, on that release's run.
+#   - Run workflow on main with the version (workflow_dispatch). It re-checks
+#     that version's release PR, commit and tag exactly as a merge does.
+#
+# No workflow-level concurrency: a concurrency group cancels pending runs, and
+# a release push queued behind other pushes would then be dropped. The deploy
+# job has its own group, so two deploys never overlap.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release to deploy again, as X.Y.Z (must be the version on main, merged by a maintainer)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  check:
+    name: Is this a release to deploy?
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - name: Find the release commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PUSH_SHA: ${{ github.sha }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "push" ]; then
+            echo "sha=$PUSH_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          fail() { echo "::error::Not deployed: $*"; exit 1; }
+          [ "$EVENT" = "workflow_dispatch" ] || fail "unexpected event"
+          [ "$REF" = "refs/heads/main" ] || fail "run this workflow on main"
+          part='(0|[1-9][0-9]*)'
+          [[ "$INPUT_VERSION" =~ ^$part\.$part\.$part$ ]] || fail "the version must be X.Y.Z"
+          tag="v$INPUT_VERSION"
+          # The merge commit of the merged release PR for this version, or if
+          # none is found, the commit the tag is on. The next step verifies
+          # that commit in full either way.
+          sha=$(gh api --paginate "repos/$REPO/pulls?state=closed&base=main&head=${REPO%%/*}:release/$tag&per_page=100" \
+            --jq '.[] | select(.merged_at != null) | .merge_commit_sha' | sort -u) || fail "couldn't search the pull requests"
+          if [ -z "$sha" ]; then
+            sha=$(gh api "repos/$REPO/git/ref/tags/$tag" --jq 'select(.object.type == "commit") | .object.sha' 2>/dev/null) || sha=""
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "couldn't find exactly one merged release PR for $tag"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ steps.find.outputs.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check the commit, the PR and the tags
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ steps.find.outputs.sha }}
+          BEFORE: ${{ github.event.before }}
+          FORCED: ${{ github.event.forced }}
+          INPUT_VERSION: ${{ inputs.version }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+
+          # Untrusted values (titles, branch and file names) are never echoed
+          # raw: only validated values, or JSON-quoted ones after a prefix, so
+          # nothing can start a line with a workflow command.
+          #
+          # skip: on a push, this isn't a release, so nothing runs (green).
+          #   On a dispatch, a deploy was asked for, so it fails instead.
+          # fail: a release that can't be deployed (red).
+          fail() { echo "::error::Not deployed: $*"; exit 1; }
+          if [ "$EVENT" = "push" ]; then
+            skip() { echo "No release: $*"; exit 0; }
+          else
+            skip() { fail "$@"; }
+          fi
+          # gh api with retries, so a transient error fails loudly at worst.
+          api() {
+            local attempt out
+            for attempt in 1 2 3; do
+              if out=$(gh api "$@"); then
+                printf '%s\n' "$out"
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then sleep 5; fi
+            done
+            return 1
+          }
+          maintainer() {
+            local role
+            [[ "$1" =~ ^[A-Za-z0-9-]+$ ]] || return 1
+            role=$(api "repos/$REPO/collaborators/$1/permission" --jq '.role_name' 2>/dev/null) || return 1
+            [ "$role" = "admin" ] || [ "$role" = "maintain" ]
+          }
+
+          # 0. A dispatch must come from someone with the maintain or admin role.
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            { maintainer "$ACTOR" && maintainer "$TRIGGERING_ACTOR"; } || fail "only a maintainer or admin can run this workflow"
+          fi
+
+          # 1. The commit's diff against its first parent changes only
+          #    package.json's "version" line. On a push, it's also the one
+          #    commit the push added to main (not forced).
+          parent=$(git rev-parse --verify --quiet "$SHA^1") || skip "the commit has no parent"
+          if [ "$EVENT" = "push" ]; then
+            [ "$FORCED" = "false" ] || skip "the push to main was forced"
+            [ "$parent" = "$BEFORE" ] || skip "the push added more than one commit to main"
+          fi
+
+          files=$(git diff --name-only "$parent" "$SHA")
+          [ "$files" = "package.json" ] || skip "the commit changes files other than package.json: $(printf '%s' "$files" | jq -Rsc 'split("\n")')"
+          [ "$(git diff --numstat "$parent" "$SHA")" = "$(printf '1\t1\tpackage.json')" ] || skip "package.json changes more than one line"
+
+          version_line='^[-+][[:space:]]*"version":[[:space:]]*"[^"]*",?[[:space:]]*$'
+          changed=$(git diff -U0 --no-color "$parent" "$SHA" -- package.json | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) ' || true)
+          [ "$(printf '%s\n' "$changed" | grep -cE "$version_line")" = "2" ] || skip "the changed line in package.json isn't the version"
+
+          old_rest=$(git show "$parent:package.json" | jq -cS 'del(.version)') || skip "the old package.json isn't valid JSON"
+          new_rest=$(git show "$SHA:package.json" | jq -cS 'del(.version)') || skip "the new package.json isn't valid JSON"
+          [ "$old_rest" = "$new_rest" ] || skip "package.json changes more than the top-level version"
+          version=$(git show "$SHA:package.json" | jq -r '.version | strings') || skip "the new package.json has no version"
+
+          # 2. A plain X.Y.Z version (no leading zeros), on main, and still the
+          #    version on main now. The last check stops a re-run or dispatch
+          #    of an old release from deploying an older version.
+          part='(0|[1-9][0-9]*)'
+          [[ "$version" =~ ^$part\.$part\.$part$ ]] || skip "the new version isn't X.Y.Z"
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            [ "$version" = "$INPUT_VERSION" ] || fail "the release commit found is for $version, not $INPUT_VERSION"
+          fi
+          tag="v$version"
+          status=$(api "repos/$REPO/compare/$SHA...main" --jq '.status') || fail "couldn't compare the commit with main"
+          case "$status" in
+            identical | ahead) ;;
+            *) skip "the commit isn't on main" ;;
+          esac
+          main_version=$(api "repos/$REPO/contents/package.json?ref=main" -H "Accept: application/vnd.github.raw" | jq -r '.version | strings') \
+            || fail "couldn't read package.json on main"
+          [ "$main_version" = "$version" ] || skip "main's package.json is no longer at $version (a newer release has been merged)"
+
+          # 3. The commit is the merge of a PR into main from release/vX.Y.Z in
+          #    this repository, titled "chore: release vX.Y.Z". The
+          #    commit-to-PR link can lag the push by a few seconds.
+          number=""
+          for attempt in 1 2 3 4 5 6; do
+            number=$(api "repos/$REPO/commits/$SHA/pulls" \
+              | jq -r --arg sha "$SHA" '[.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main")] | if length == 1 then .[0].number else "" end') \
+              || fail "couldn't read the commit's pull requests"
+            if [ -n "$number" ]; then break; fi
+            if [ "$attempt" -lt 6 ]; then sleep 10; fi
+          done
+          [ -n "$number" ] || skip "the commit isn't the merge of exactly one pull request into main"
+
+          pr=$(api "repos/$REPO/pulls/$number") || fail "couldn't read PR #$number"
+          ok=$(jq -r --arg sha "$SHA" --arg repo "$REPO" --arg tag "$tag" '
+            .merged == true
+            and .merge_commit_sha == $sha
+            and .base.ref == "main" and .base.repo.full_name == $repo
+            and .head.ref == ("release/" + $tag) and .head.repo.full_name == $repo
+            and .title == ("chore: release " + $tag)' <<<"$pr")
+          [ "$ok" = "true" ] || skip "PR #$number isn't a release PR for $tag (needs branch release/$tag in this repository and title \"chore: release $tag\")"
+
+          # 4. It's a release. It was merged by a maintainer or admin, and
+          #    whoever started this run (by merging, re-running or
+          #    dispatching) is one too.
+          merger=$(jq -r '.merged_by.login // ""' <<<"$pr")
+          maintainer "$merger" || fail "PR #$number was merged by someone without the maintain or admin role, so it isn't deployed. Open a new release PR for a maintainer to merge"
+          maintainer "$TRIGGERING_ACTOR" || fail "this run was started by someone without the maintain or admin role"
+
+          # 5. No newer vX.Y.Z tag exists, and the tag either doesn't exist yet
+          #    or is already on this commit (a re-run, or someone tagged it
+          #    first). A tag on any other commit is never moved.
+          refs=$(api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref') || fail "couldn't list the tags"
+          latest=$(printf '%s\n' "$refs" | sed -n 's#^refs/tags/v\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$#\1#p' | sort -V | tail -n 1)
+          if [ -n "$latest" ] && [ "$latest" != "$version" ]; then
+            highest=$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)
+            [ "$highest" = "$version" ] || fail "a newer tag v$latest exists. If it isn't a real release, a maintainer deletes it, then re-runs this run"
+          fi
+          if printf '%s\n' "$refs" | grep -Fxq "refs/tags/$tag"; then
+            target=$(api "repos/$REPO/git/ref/tags/$tag" --jq 'select(.object.type == "commit") | .object.sha') || target=""
+            [ "$target" = "$SHA" ] || fail "$tag already exists and isn't a lightweight tag on ${SHA}. A maintainer deletes it, then re-runs this run"
+            echo "$tag is already on ${SHA}."
+          fi
+
+          echo "Release PR #$number for $tag, merged by a maintainer: deploying ${SHA}."
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+  tag:
+    name: Tag the release
+    needs: check
+    if: needs.check.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the vX.Y.Z tag ref, nothing else
+    outputs:
+      tag: ${{ steps.create.outputs.tag }}
+    steps:
+      - name: Create the tag on the release commit
+        id: create
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ needs.check.outputs.sha }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          part='(0|[1-9][0-9]*)'
+          [[ "$VERSION" =~ ^$part\.$part\.$part$ ]] || { echo "::error::Unexpected version"; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Unexpected commit"; exit 1; }
+          tag="v$VERSION"
+          # POST git/refs creates a ref and fails (422) if it already exists,
+          # so it never moves a tag. An existing tag is fine only if it's
+          # already on this commit.
+          if gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" --silent; then
+            echo "Created $tag on ${SHA}."
+          else
+            target=$(gh api "repos/$REPO/git/ref/tags/$tag" --jq 'select(.object.type == "commit") | .object.sha' 2>/dev/null) || target=""
+            [ "$target" = "$SHA" ] || { echo "::error::Couldn't create $tag on ${SHA}"; exit 1; }
+            echo "$tag is already on ${SHA}."
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy to production
+    needs: [check, tag]
+    if: needs.tag.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+
+    steps:
+      - name: Check the release again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ needs.check.outputs.sha }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          # This job runs again on its own with "Re-run failed jobs", and may
+          # have waited behind another deploy, so it re-checks just before
+          # deploying: whoever started this attempt has the maintain or admin
+          # role, the tag is on exactly this commit and is the newest vX.Y.Z
+          # tag, and main contains the commit and is still at this version.
+          # So an old run can never roll production back.
+          fail() { echo "::error::Not deployed: $*"; exit 1; }
+          api() {
+            local attempt out
+            for attempt in 1 2 3; do
+              if out=$(gh api "$@"); then
+                printf '%s\n' "$out"
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then sleep 5; fi
+            done
+            return 1
+          }
+          part='(0|[1-9][0-9]*)'
+          [[ "$TAG" =~ ^v$part\.$part\.$part$ ]] || fail "not a vX.Y.Z tag"
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || fail "unexpected commit"
+
+          [[ "$TRIGGERING_ACTOR" =~ ^[A-Za-z0-9-]+$ ]] || fail "this attempt wasn't started by a person"
+          role=$(api "repos/$REPO/collaborators/$TRIGGERING_ACTOR/permission" --jq '.role_name' 2>/dev/null) || role=""
+          case "$role" in
+            admin | maintain) ;;
+            *) fail "this attempt was started by someone without the maintain or admin role" ;;
+          esac
+
+          target=$(api "repos/$REPO/git/ref/tags/$TAG" --jq 'select(.object.type == "commit") | .object.sha') || target=""
+          [ "$target" = "$SHA" ] || fail "$TAG isn't on ${SHA}"
+          newest=$(api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref' \
+            | sed -n 's#^refs/tags/\(v[0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$#\1#p' | sort -V | tail -n 1) \
+            || fail "couldn't list the tags"
+          [ "$newest" = "$TAG" ] || fail "a newer release tag exists, so $TAG isn't deployed"
+          main_version=$(api "repos/$REPO/contents/package.json?ref=main" -H "Accept: application/vnd.github.raw" | jq -r '.version | strings') \
+            || fail "couldn't read package.json on main"
+          [ "v$main_version" = "$TAG" ] || fail "main's package.json is no longer at $TAG, so it isn't deployed"
+          status=$(api "repos/$REPO/compare/$SHA...main" --jq '.status') || fail "couldn't compare the commit with main"
+          case "$status" in
+            identical | ahead) ;;
+            *) fail "${SHA} isn't on main" ;;
+          esac
+          echo "Deploying $TAG (${SHA})."
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run tests
+        run: bun run test -- --run
+
+      - name: Format check
+        run: bun run format:check
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Type check
+        run: bun run typecheck
+
+      - name: Build application
+        run: bun run build
+        env:
+          NODE_ENV: production
+          NEXT_PUBLIC_AZURE_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_AZURE_CLIENT_ID }}
+          NEXT_PUBLIC_AZURE_TENANT_ID: ${{ secrets.NEXT_PUBLIC_AZURE_TENANT_ID }}
+          NEXT_PUBLIC_AZURE_REDIRECT_URI: ${{ secrets.NEXT_PUBLIC_AZURE_REDIRECT_URI }}
+          NEXT_PUBLIC_BC_BASE_URL: ${{ secrets.NEXT_PUBLIC_BC_BASE_URL }}
+          NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+
+      - name: Prepare standalone deployment
+        run: |
+          cp -r public .next/standalone/
+          cp -r .next/static .next/standalone/.next/
+          echo "Standalone deployment package prepared"
+
+      - name: Create GitHub deployment
+        id: create_deployment
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          RELEASE_TAG: ${{ needs.tag.outputs.tag }}
+          RELEASE_SHA: ${{ needs.check.outputs.sha }}
+          DEPLOYER: ${{ github.triggering_actor }}
+        with:
+          script: |
+            const tag = process.env.RELEASE_TAG;
+            const url = 'https://gettimm.ie';
+
+            const { data: deployment } = await github.rest.repos.createDeployment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: process.env.RELEASE_SHA,
+              environment: 'production',
+              description: `Deploy ${tag} to production`,
+              auto_merge: false,
+              required_contexts: [],
+              payload: {
+                tag: tag,
+                deployer: process.env.DEPLOYER
+              }
+            });
+
+            core.setOutput('deployment_id', deployment.id);
+            core.setOutput('url', url);
+
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: deployment.id,
+              state: 'in_progress',
+              environment_url: url,
+              description: 'Deployment in progress'
+            });
+
+      - name: Login to Azure
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Deploy to Azure App Service
+        id: deploy
+        uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
+        with:
+          app-name: ${{ secrets.AZURE_WEBAPP_NAME }}
+          package: .next/standalone
+          startup-command: 'node server.js'
+
+      - name: Update deployment status
+        if: always() && steps.create_deployment.outputs.deployment_id != ''
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          RELEASE_TAG: ${{ needs.tag.outputs.tag }}
+          RELEASE_SHA: ${{ needs.check.outputs.sha }}
+          DEPLOYMENT_ID: ${{ steps.create_deployment.outputs.deployment_id }}
+          DEPLOYMENT_URL: ${{ steps.create_deployment.outputs.url }}
+          JOB_STATUS: ${{ job.status }}
+        with:
+          script: |
+            const tag = process.env.RELEASE_TAG;
+            const url = process.env.DEPLOYMENT_URL;
+            const success = process.env.JOB_STATUS === 'success';
+
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: Number(process.env.DEPLOYMENT_ID),
+              state: success ? 'success' : 'failure',
+              environment_url: url,
+              description: success ? `${tag} deployed successfully` : 'Deployment failed'
+            });
+
+            if (success) {
+              core.summary.addHeading('Production Deployment Complete! 🚀', 2);
+              core.summary.addRaw(`\n**Version:** ${tag}\n`);
+              core.summary.addRaw(`**URL:** ${url}\n`);
+              core.summary.addRaw(`**Commit:** \`${process.env.RELEASE_SHA}\`\n`);
+              await core.summary.write();
+
+              console.log(`✅ ${tag} deployed to production: ${url}`);
+            }

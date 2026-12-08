@@ -10,8 +10,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Read-only token: CI only checks out and runs checks. (The v* tag ruleset lets
-# the GitHub Actions app create release tags, so a write token here could too.)
+# Read-only token: CI only checks out and runs checks, and needs no write access
+# (for example, to create tags).
 permissions:
   contents: read
 
