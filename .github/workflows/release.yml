@@ -170,12 +170,15 @@ jobs:
             [ "$version" = "$INPUT_VERSION" ] || fail "the release commit found is for $version, not $INPUT_VERSION"
           fi
           tag="v$version"
-          status=$(api "repos/$REPO/compare/$SHA...main" --jq '.status') || fail "couldn't compare the commit with main"
+          # main's head as a SHA, so a tag named "main" can't stand in for it.
+          main_sha=$(api "repos/$REPO/git/ref/heads/main" --jq '.object.sha') || fail "couldn't read main"
+          [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] || fail "couldn't read main"
+          status=$(api "repos/$REPO/compare/$SHA...$main_sha" --jq '.status') || fail "couldn't compare the commit with main"
           case "$status" in
             identical | ahead) ;;
             *) skip "the commit isn't on main" ;;
           esac
-          main_version=$(api "repos/$REPO/contents/package.json?ref=main" -H "Accept: application/vnd.github.raw" | jq -r '.version | strings') \
+          main_version=$(api "repos/$REPO/contents/package.json?ref=$main_sha" -H "Accept: application/vnd.github.raw" | jq -r '.version | strings') \
             || fail "couldn't read package.json on main"
           [ "$main_version" = "$version" ] || skip "main's package.json is no longer at $version (a newer release has been merged)"
 
@@ -217,7 +220,7 @@ jobs:
             highest=$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)
             [ "$highest" = "$version" ] || fail "a newer tag v$latest exists. If it isn't a real release, a maintainer deletes it, then re-runs this run"
           fi
-          if printf '%s\n' "$refs" | grep -Fxq "refs/tags/$tag"; then
+          if grep -Fxq "refs/tags/$tag" <<<"$refs"; then
             target=$(api "repos/$REPO/git/ref/tags/$tag" --jq 'select(.object.type == "commit") | .object.sha') || target=""
             [ "$target" = "$SHA" ] || fail "$tag already exists and isn't a lightweight tag on ${SHA}. A maintainer deletes it, then re-runs this run"
             echo "$tag is already on ${SHA}."
@@ -319,10 +322,13 @@ jobs:
             | sed -n 's#^refs/tags/\(v[0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$#\1#p' | sort -V | tail -n 1) \
             || fail "couldn't list the tags"
           [ "$newest" = "$TAG" ] || fail "a newer release tag exists, so $TAG isn't deployed"
-          main_version=$(api "repos/$REPO/contents/package.json?ref=main" -H "Accept: application/vnd.github.raw" | jq -r '.version | strings') \
+          # main's head as a SHA, so a tag named "main" can't stand in for it.
+          main_sha=$(api "repos/$REPO/git/ref/heads/main" --jq '.object.sha') || fail "couldn't read main"
+          [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] || fail "couldn't read main"
+          main_version=$(api "repos/$REPO/contents/package.json?ref=$main_sha" -H "Accept: application/vnd.github.raw" | jq -r '.version | strings') \
             || fail "couldn't read package.json on main"
           [ "v$main_version" = "$TAG" ] || fail "main's package.json is no longer at $TAG, so it isn't deployed"
-          status=$(api "repos/$REPO/compare/$SHA...main" --jq '.status') || fail "couldn't compare the commit with main"
+          status=$(api "repos/$REPO/compare/$SHA...$main_sha" --jq '.status') || fail "couldn't compare the commit with main"
           case "$status" in
             identical | ahead) ;;
             *) fail "${SHA} isn't on main" ;;
