@@ -70,17 +70,18 @@ CI/CD runs these checks automatically on every PR via GitHub Actions.
 
 The app version is displayed in the footer (from `package.json` via `NEXT_PUBLIC_APP_VERSION`).
 
-To create a release:
+To release, open a release PR. Don't push a tag: merging the PR tags and deploys it.
 
 ```bash
-npm version patch   # Bug fix: 1.2.0 → 1.2.1
-npm version minor   # New feature: 1.2.0 → 1.3.0
-npm version major   # Breaking change: 1.2.0 → 2.0.0
-
-git push && git push --tags  # Deploy to production
+git switch main && git pull --ff-only
+git switch -c release/v1.2.1                # release/v<new version>
+npm version patch --no-git-tag-version      # or minor / major; bumps package.json only
+git commit -am "chore: release v1.2.1"
+git push -u origin release/v1.2.1
+gh pr create --fill                         # title exactly "chore: release v1.2.1"
 ```
 
-The `npm version` command updates `package.json`, creates a commit, and creates a git tag. Pushing the tag triggers the production deployment workflow.
+The PR must change only the `"version"` line of `package.json`. When a maintainer merges it, `.github/workflows/release-tag.yml` tags the merge commit `v1.2.1` and calls `deploy-production.yml`. Any other change in the PR, a different branch name or title, or a merge by someone without the maintain or admin role means no tag and no deploy (the run logs `No release tag: <reason>`). See `docs/DEPLOYMENT.adoc` → Release Workflow.
 
 ## Troubleshooting Documentation
 

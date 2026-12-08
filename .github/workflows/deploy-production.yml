@@ -1,13 +1,20 @@
 name: Deploy to Production
 
 on:
+  # A v* tag pushed by a maintainer (the tag ruleset limits v* tags to them).
   push:
     tags:
       - 'v*'
-
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
+  # Called by release-tag.yml once it has tagged a merged release PR. A tag
+  # created with GITHUB_TOKEN doesn't trigger the push above, so this is the
+  # only way that tag deploys. workflow_call can't be started by hand; only a
+  # workflow in this repository can call it.
+  workflow_call:
+    inputs:
+      tag:
+        description: The vX.Y.Z tag just created on the commit being deployed (github.sha)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -16,22 +23,47 @@ permissions:
 jobs:
   deploy-production:
     runs-on: ubuntu-latest
+    # Job-level so it also holds when this workflow is called from release-tag.yml.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
 
     steps:
       - name: Get release info
         id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-          echo "sha=${GITHUB_SHA}" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          if [ -z "$INPUT_TAG" ]; then
+            # Started by a tag push.
+            tag="${GITHUB_REF#refs/tags/}"
+          else
+            # Called by release-tag.yml: check the tag is a plain vX.Y.Z on
+            # exactly the commit being deployed, and still the newest release
+            # (so two releases merged close together never deploy out of order).
+            tag="$INPUT_TAG"
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a vX.Y.Z tag"; exit 1; }
+            target=$(gh api "repos/$REPO/git/ref/tags/$tag" --jq 'select(.object.type == "commit") | .object.sha')
+            [ "$target" = "$GITHUB_SHA" ] || { echo "::error::$tag doesn't point at ${GITHUB_SHA}"; exit 1; }
+            newest=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref' \
+              | sed -n 's#^refs/tags/\(v[0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$#\1#p' | sort -V | tail -n 1)
+            [ "$newest" = "$tag" ] || { echo "::error::$newest is newer than $tag, so $tag isn't deployed"; exit 1; }
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -66,7 +98,7 @@ jobs:
 
       - name: Create GitHub deployment
         id: create_deployment
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const tag = '${{ steps.release.outputs.tag }}';
@@ -101,13 +133,13 @@ jobs:
             });
 
       - name: Login to Azure
-        uses: azure/login@v2
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
       - name: Deploy to Azure App Service
         id: deploy
-        uses: azure/webapps-deploy@v3
+        uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
         with:
           app-name: ${{ secrets.AZURE_WEBAPP_NAME }}
           package: .next/standalone
@@ -115,7 +147,7 @@ jobs:
 
       - name: Update deployment status
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const deploymentId = '${{ steps.create_deployment.outputs.deployment_id }}';
