@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { PoppieSuggestionsPanel } from '@/components/timesheet/PoppieSuggestionsPanel';
-import type { BCTimeSuggestion, Project } from '@/types';
+import {
+  PoppieSuggestionsPanel,
+  suggestionJobLine,
+} from '@/components/timesheet/PoppieSuggestionsPanel';
+import type { BCTimeSuggestion, Project, Task } from '@/types';
 
 const addEntry = vi.fn();
 const accept = vi.fn();
@@ -61,6 +64,7 @@ const projects = [
     id: 'p1',
     code: 'PR00010',
     name: 'Support',
+    customerNo: 'C00010',
     customerName: 'Contoso Ltd',
     status: 'active',
     tasks: [{ id: 't1', code: '100', name: 'Support', isBillable: true }],
@@ -101,6 +105,15 @@ describe('PoppieSuggestionsPanel Add and Edit', () => {
     );
     expect(accept).toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows the customer before the project and task', () => {
+    suggestions = [suggestion({})];
+    renderPanel();
+
+    expect(
+      within(row('Contoso stand-up')).getByText(/Contoso Ltd · Support · Support/)
+    ).toBeTruthy();
   });
 
   it('shows an error toast when the one-click add fails', async () => {
@@ -209,5 +222,28 @@ describe('PoppieSuggestionsPanel Add and Edit', () => {
     fireEvent.click(add);
     expect(addEntry).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog')).toHaveTextContent('Editing s4');
+  });
+});
+
+describe('suggestionJobLine', () => {
+  const s = { jobNo: 'INT001', jobTaskNo: '100' } as BCTimeSuggestion;
+  const task = { name: 'General' } as Task;
+
+  it('leaves out the Unknown placeholder for a project with no customer', () => {
+    const project = { name: 'Internal admin', customerName: 'Unknown' } as Project;
+    expect(suggestionJobLine(s, project, task)).toBe('Internal admin · General');
+  });
+
+  it("doesn't repeat a customer the project is named after", () => {
+    const project = {
+      name: 'Contoso Ltd',
+      customerNo: 'C1',
+      customerName: 'Contoso Ltd',
+    } as Project;
+    expect(suggestionJobLine(s, project, task)).toBe('Contoso Ltd · General');
+  });
+
+  it('falls back to the codes when the project is not loaded', () => {
+    expect(suggestionJobLine(s)).toBe('INT001 · 100');
   });
 });

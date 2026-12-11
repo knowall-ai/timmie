@@ -95,6 +95,19 @@ interface PoppieSuggestionsPanelProps {
 }
 
 /**
+ * "Customer · Project · Task" for a suggestion's second line. The customer is left out
+ * for projects without one (their customerName is the 'Unknown' placeholder) and when
+ * the project is named after its customer, so neither shows a redundant label.
+ */
+export function suggestionJobLine(s: BCTimeSuggestion, project?: Project, task?: Task): string {
+  const projectName = project?.name || s.jobNo;
+  const customer = project?.customerNo ? project.customerName?.trim() : '';
+  const showCustomer = !!customer && customer.toLowerCase() !== projectName.trim().toLowerCase();
+  const taskName = task?.name || s.jobTaskNo;
+  return [showCustomer ? customer : '', projectName, taskName].filter(Boolean).join(' · ');
+}
+
+/**
  * Poppie's suggested time entries for the week on screen. Add creates the entry the
  * same way the grid's "+ Add" does; Edit opens the entry modal pre-filled; Dismiss
  * hides it (with undo). "Request suggestions" asks Poppie to check the week now (past
@@ -496,6 +509,7 @@ export function PoppieSuggestionsPanel({
                   {day.suggestions.map((s) => {
                     const SourceIcon = sourceIcons[s.source] ?? SparklesIcon;
                     const { project, task } = resolve(s);
+                    const jobLine = s.jobNo ? suggestionJobLine(s, project, task) : '';
                     const busy = busyIds.has(s.id);
                     return (
                       <li
@@ -516,12 +530,12 @@ export function PoppieSuggestionsPanel({
                           <p className="text-dark-100 truncate text-sm">
                             {s.description || 'Untitled activity'}
                           </p>
-                          <p className="text-dark-400 truncate text-xs">
+                          <p
+                            className="text-dark-400 truncate text-xs"
+                            title={jobLine || undefined}
+                          >
                             {s.jobNo ? (
-                              <>
-                                {project?.name || s.jobNo}
-                                {(task?.name || s.jobTaskNo) && <> · {task?.name || s.jobTaskNo}</>}
-                              </>
+                              jobLine
                             ) : (
                               <span className="text-yellow-400/80">Choose project</span>
                             )}
