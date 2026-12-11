@@ -3,11 +3,15 @@ import { useTimerStore } from './useTimerStore';
 import { useTimeEntriesStore } from './useTimeEntriesStore';
 import { useProjectsStore } from './useProjectsStore';
 import { formatDate, secondsToHours } from '@/utils';
+import { useAuth } from '@/services/auth';
 
 export function useTimer(userId: string) {
   const timer = useTimerStore();
   const addEntry = useTimeEntriesStore((state) => state.addEntry);
   const projects = useProjectsStore((state) => state.projects);
+  // The timer's time always goes to the user's own timesheet, found by their email
+  const { account } = useAuth();
+  const userEmail = account?.username || '';
 
   // Tick interval for updating elapsed time
   useEffect(() => {
@@ -53,19 +57,22 @@ export function useTimer(userId: string) {
     if (!project || !task) return null;
 
     // Create time entry from timer
-    const entry = await addEntry({
-      projectId,
-      taskId,
-      userId,
-      date: formatDate(new Date()),
-      hours: Number(secondsToHours(elapsedSeconds).toFixed(2)),
-      notes,
-      isBillable: task.isBillable,
-      isRunning: false,
-    });
+    const entry = await addEntry(
+      {
+        projectId,
+        taskId,
+        userId,
+        date: formatDate(new Date()),
+        hours: Number(secondsToHours(elapsedSeconds).toFixed(2)),
+        notes,
+        isBillable: task.isBillable,
+        isRunning: false,
+      },
+      { ownTimesheetEmail: userEmail }
+    );
 
     return entry;
-  }, [timer, addEntry, projects, userId]);
+  }, [timer, addEntry, projects, userId, userEmail]);
 
   const updateNotes = useCallback(
     (notes: string) => {

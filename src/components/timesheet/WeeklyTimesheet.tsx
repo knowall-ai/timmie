@@ -44,6 +44,7 @@ import {
 import { getBCResourcesListUrl } from '@/utils/bcUrls';
 import { RESOURCE_PARAM } from '@/utils/teammateParam';
 import { getRandomQuote } from '@/config/quotes';
+import { bcErrorText } from '@/utils/projectSourceLinks';
 
 export function WeeklyTimesheet() {
   const { account } = useAuth();
@@ -140,8 +141,11 @@ export function WeeklyTimesheet() {
     return entry.notes ? `${projectName} (${entry.notes})` : projectName;
   };
 
+  // A teammate's timesheet can be corrected by its approver (or a time sheet admin):
+  // reopened once approved, edited, and submitted again for a fresh approval
+  const canActForTeammate = isViewingTeammate && currentTimesheet?.canApprove === true;
   // Determine if editing is allowed
-  const canEdit = !isViewingTeammate && isTimesheetEditable();
+  const canEdit = (!isViewingTeammate || canActForTeammate) && isTimesheetEditable();
 
   // Why Poppie's suggestions can't be added to the timesheet on screen
   const suggestionsReadOnlyReason = isViewingTeammate
@@ -326,8 +330,9 @@ export function WeeklyTimesheet() {
     setIsSubmitting(true);
     try {
       await submitTimesheet();
-    } catch {
-      // Error already shown by service
+    } catch (error) {
+      // BC's refusal (not yours to reopen, time already posted…), in its own words
+      toast.error(bcErrorText(error, "Couldn't submit the timesheet."));
     } finally {
       setIsSubmitting(false);
     }
@@ -338,8 +343,9 @@ export function WeeklyTimesheet() {
     setIsSubmitting(true);
     try {
       await reopenTimesheet();
-    } catch {
-      // Error already shown by service
+    } catch (error) {
+      // BC's refusal (not yours to reopen, time already posted…), in its own words
+      toast.error(bcErrorText(error, "Couldn't reopen the timesheet."));
     } finally {
       setIsSubmitting(false);
     }
@@ -578,9 +584,18 @@ Thank you!`)}`}
                 <span className="text-dark-400 ml-2 text-xs">({selectedTeammate.jobTitle})</span>
               )}
             </div>
-            <span className="bg-timmie-600/20 text-timmie-400 rounded px-2 py-1 text-xs">
-              Read-only
-            </span>
+            {canActForTeammate ? (
+              <span
+                className="bg-timmie-600/20 text-timmie-400 rounded px-2 py-1 text-xs"
+                title="You approve this timesheet, so you can reopen, correct and resubmit it for them"
+              >
+                You&apos;re the approver
+              </span>
+            ) : (
+              <span className="bg-timmie-600/20 text-timmie-400 rounded px-2 py-1 text-xs">
+                Read-only
+              </span>
+            )}
           </div>
         )}
 
@@ -610,7 +625,7 @@ Thank you!`)}`}
         </div>
 
         {/* Timesheet Status Bar */}
-        {currentTimesheet && timesheetStatus && !isViewingTeammate && (
+        {currentTimesheet && timesheetStatus && (!isViewingTeammate || canActForTeammate) && (
           <div className="border-dark-700 bg-dark-850 flex items-center justify-between rounded-lg border px-4 py-3">
             <div className="flex items-center gap-4">
               <div className="text-dark-400 text-sm">
@@ -664,7 +679,24 @@ Thank you!`)}`}
                 </>
               )}
               {timesheetStatus === 'Approved' && (
-                <span className="text-sm text-green-400">Timesheet approved</span>
+                <>
+                  <span className="text-sm text-green-400">Timesheet approved</span>
+                  {/* Its approver can reopen it to correct it; it's then submitted and
+                      approved again (not once posted: Business Central refuses) */}
+                  {currentTimesheet.canApprove && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleReopenTimesheet}
+                      disabled={isSubmitting}
+                      title="Reopen to correct it, then submit it again for approval"
+                    >
+                      <ArrowPathIcon className="h-4 w-4 sm:mr-2" />
+                      <span className="hidden sm:inline">Reopen to correct</span>
+                      <span className="sm:hidden">Reopen</span>
+                    </Button>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -802,7 +834,7 @@ Thank you!`)}`}
           entries={entries}
           entriesLoading={isLoading}
           projects={projects}
-          canEdit={canEdit}
+          canEdit={canEdit && !isViewingTeammate}
           readOnlyReason={suggestionsReadOnlyReason}
           personName={selectedTeammate?.displayName ?? null}
         />

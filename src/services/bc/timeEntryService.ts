@@ -9,7 +9,7 @@ import type {
   BCTimeSheetDetail,
   Teammate,
 } from '@/types';
-import { format, startOfWeek } from 'date-fns';
+import { format, parseISO, startOfWeek } from 'date-fns';
 import { isBillableEntry } from '@/utils';
 import { computeVersionStamp } from '@/utils/timesheetReview';
 import { BC_EXTENSION_GITHUB_URL } from '@/utils/bcUrls';
@@ -262,6 +262,46 @@ export const timeEntryService = {
    * Create a new time entry.
    * Always creates a new timesheet line - users edit existing entries to add hours to the same line.
    */
+  /**
+   * Adds an entry to the signed-in user's own timesheet for the entry's week, whatever
+   * timesheet is on screen (the timer, while a teammate's timesheet is shown). Leaves the
+   * current timesheet and its cache alone.
+   */
+  async createEntryOnOwnTimesheet(
+    entry: Omit<
+      TimeEntry,
+      'id' | 'createdAt' | 'updatedAt' | 'bcTimeSheetLineId' | 'bcTimeSheetNo' | 'lineStatus'
+    >,
+    userEmail: string
+  ): Promise<TimeEntry> {
+    const resource = await bcClient.getResourceByEmail(userEmail);
+    if (!resource) throw new NoResourceError(userEmail);
+    const timesheet = await this.getTimesheet(
+      resource.number,
+      startOfWeek(parseISO(entry.date), { weekStartsOn: 1 })
+    );
+    const status = bcClient.getTimesheetDisplayStatus(timesheet);
+    if (status !== 'Open' && status !== 'Rejected') throw new TimesheetNotEditableError(status);
+    const line = await bcClient.createTimeSheetLine({
+      timeSheetNo: timesheet.number,
+      type: 'Job',
+      jobNo: entry.projectId,
+      jobTaskNo: entry.taskId,
+      description: entry.notes || undefined,
+    });
+    await bcClient.setHoursForDate(line.id, entry.date, entry.hours);
+    const now = new Date().toISOString();
+    return {
+      ...entry,
+      id: createEntryId(line.id, entry.date),
+      bcTimeSheetLineId: line.id,
+      bcTimeSheetNo: timesheet.number,
+      lineStatus: 'Open',
+      createdAt: now,
+      updatedAt: now,
+    };
+  },
+
   async createEntry(
     entry: Omit<
       TimeEntry,
@@ -719,10 +759,21 @@ export const timeEntryService = {
         loadProjectsByNumber(),
       ]);
 
+      // The timesheet on screen is the current one: its approver can correct it, and its
+      // status shows (edits are only offered when canApprove)
+      this._currentTimesheet = timesheet;
+      this._currentTimesheetLines = lines;
+      this._currentTimesheetDetails = details;
+      this._currentProjectsByNumber = projectsByNumber;
+
       return bcDataToTimeEntries(lines, details, timesheet, teammate.id, projectsByNumber);
     } catch (error) {
       // A missing timesheet is actionable - the caller can offer to create one - so
       // it travels up rather than being flattened into an empty week like the rest.
+      // Nothing of theirs is current: nothing can be written to the wrong timesheet
+      this._currentTimesheet = null;
+      this._currentTimesheetLines = [];
+      this._currentTimesheetDetails = [];
       if (error instanceof NoTimesheetError) {
         throw error;
       }

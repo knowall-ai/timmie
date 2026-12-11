@@ -25,6 +25,8 @@ interface TimeEntriesStore {
   noResourceExists: boolean;
   extensionNotInstalled: boolean;
   userEmail: string | null;
+  // A teammate's timesheet is on screen (and current): edits go to it, the timer doesn't
+  viewingTeammateTimesheet: boolean;
   // Resource the missing timesheet would belong to, so it can be created from the UI
   missingTimesheetResourceNo: string | null;
   // Week the missing timesheet is for, captured with the resource so Create can't drift
@@ -40,7 +42,9 @@ interface TimeEntriesStore {
     entry: Omit<
       TimeEntry,
       'id' | 'createdAt' | 'updatedAt' | 'bcTimeSheetLineId' | 'bcTimeSheetNo' | 'lineStatus'
-    >
+    >,
+    // Always the signed-in user's own timesheet (the timer), even while a teammate's is shown
+    options?: { ownTimesheetEmail?: string }
   ) => Promise<TimeEntry>;
   updateEntry: (entryId: string, updates: Partial<TimeEntry>) => Promise<void>;
   moveEntryDate: (entryId: string, newDate: string) => Promise<void>;
@@ -82,6 +86,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
   noResourceExists: false,
   extensionNotInstalled: false,
   userEmail: null,
+  viewingTeammateTimesheet: false,
   missingTimesheetResourceNo: null,
   missingTimesheetWeek: null,
   timesheetVersionStamp: null,
@@ -99,6 +104,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
       missingTimesheetResourceNo: null,
       missingTimesheetWeek: null,
       userEmail: userId,
+      viewingTeammateTimesheet: false,
     });
 
     try {
@@ -172,18 +178,29 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
       noTimesheetExists: false,
       missingTimesheetResourceNo: null,
       missingTimesheetWeek: null,
+      viewingTeammateTimesheet: true,
     });
 
     try {
       const entries = await timeEntryService.getTeammateEntries(week, teammate);
       // A newer week/person load has started: this result is stale
       if (seq !== weekFetchSeq) return;
-      set({ entries, isLoading: false });
+      // Their timesheet is current, so its status shows and its approver can correct it
+      const timesheet = timeEntryService.getCurrentTimesheet();
+      set({
+        entries,
+        currentTimesheet: timesheet,
+        timesheetStatus: timesheet ? bcClient.getTimesheetDisplayStatus(timesheet) : null,
+        timesheetVersionStamp: timesheet ? timeEntryService.getCurrentVersionStamp() : null,
+        isLoading: false,
+      });
     } catch (error) {
       if (seq !== weekFetchSeq) return;
       if (error instanceof NoTimesheetError) {
         set({
           entries: [],
+          currentTimesheet: null,
+          timesheetStatus: null,
           noTimesheetExists: true,
           missingTimesheetResourceNo: error.resourceNo,
           missingTimesheetWeek: week,
@@ -193,12 +210,17 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
         return;
       }
       const message = error instanceof Error ? error.message : 'Failed to fetch teammate entries';
-      set({ error: message, isLoading: false });
+      set({ error: message, isLoading: false, currentTimesheet: null, timesheetStatus: null });
     }
   },
 
-  addEntry: async (entryData) => {
+  addEntry: async (entryData, options) => {
     const commit = setIfSameCompany(set);
+    // The timer's time is the user's own: with a teammate's timesheet on screen, it goes to
+    // the user's timesheet without touching the one shown
+    if (options?.ownTimesheetEmail && get().viewingTeammateTimesheet) {
+      return timeEntryService.createEntryOnOwnTimesheet(entryData, options.ownTimesheetEmail);
+    }
     try {
       const entry = await timeEntryService.createEntry(entryData);
       // BC aggregates hours on the same line/date, so update existing entry if ID matches
@@ -251,11 +273,13 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
 
   moveEntryDate: async (entryId: string, newDate: string) => {
     const commit = setIfSameCompany(set);
-    const { userEmail } = get();
+    const { userEmail, entries } = get();
+    // Whoever's timesheet is on screen (a teammate's, for their approver)
+    const ownerId = entries.find((e) => e.id === entryId)?.userId ?? userEmail ?? '';
     try {
       await timeEntryService.moveEntryDate(entryId, newDate);
       // Re-derive entries from the service's cache so merges/splits are reflected
-      const refreshed = timeEntryService.getCachedEntries(userEmail || '');
+      const refreshed = timeEntryService.getCachedEntries(ownerId);
       commit({ entries: refreshed, timesheetVersionStamp: new Date().toISOString() });
     } catch (error) {
       if (error instanceof TimesheetNotEditableError) {
@@ -305,6 +329,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
       missingTimesheetResourceNo: null,
       missingTimesheetWeek: null,
       userEmail: null,
+      viewingTeammateTimesheet: false,
     });
   },
 
@@ -384,7 +409,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
   submitTimesheet: async () => {
     const commit = setIfSameCompany(set);
     try {
-      commit({ isLoading: true });
+      commit({ isLoading: true, error: null });
       await timeEntryService.submitTimesheet();
       const timesheet = timeEntryService.getCurrentTimesheet();
       const status = timesheet ? bcClient.getTimesheetDisplayStatus(timesheet) : null;
@@ -403,7 +428,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
   reopenTimesheet: async () => {
     const commit = setIfSameCompany(set);
     try {
-      commit({ isLoading: true });
+      commit({ isLoading: true, error: null });
       await timeEntryService.reopenTimesheet();
       const timesheet = timeEntryService.getCurrentTimesheet();
       const status = timesheet ? bcClient.getTimesheetDisplayStatus(timesheet) : null;
