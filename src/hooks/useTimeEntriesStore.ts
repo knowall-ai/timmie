@@ -261,8 +261,12 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
         }
       }
     }
+    // The week on screen when the entry was added: if another loads meanwhile, BC has the
+    // entry but it doesn't belong in the list now shown (that load brings its own)
+    const seq = weekFetchSeq;
     try {
       const entry = await timeEntryService.createEntry(entryData);
+      if (seq !== weekFetchSeq) return entry;
       // BC aggregates hours on the same line/date, so update existing entry if ID matches
       commit((state) => {
         const existingIndex = state.entries.findIndex((e) => e.id === entry.id);

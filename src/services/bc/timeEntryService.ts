@@ -321,8 +321,9 @@ export const timeEntryService = {
       resource.number,
       startOfWeek(parseISO(entry.date), { weekStartsOn: 1 })
     );
-    const status = bcClient.getTimesheetDisplayStatus(timesheet);
-    if (status !== 'Open' && status !== 'Rejected') throw new TimesheetNotEditableError(status);
+    if (!isEditableTimesheet(timesheet)) {
+      throw new TimesheetNotEditableError(bcClient.getTimesheetDisplayStatus(timesheet));
+    }
     const line = await bcClient.createTimeSheetLine({
       timeSheetNo: timesheet.number,
       type: 'Job',

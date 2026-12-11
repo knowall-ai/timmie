@@ -171,3 +171,20 @@ describe('useTimeEntriesStore with a teammate timesheet', () => {
     expect(useTimeEntriesStore.getState().error).toBe('already posted');
   });
 });
+
+describe('useTimeEntriesStore when a week loads while an entry is saved', () => {
+  it("doesn't put the entry in the list of the week loaded meanwhile", async () => {
+    vi.clearAllMocks();
+    useTimeEntriesStore.getState().clearEntries();
+    useTimeEntriesStore.setState({ currentTimesheet: mySheet });
+    let finish: (v: unknown) => void = () => {};
+    svc.createEntry.mockReturnValue(new Promise((r) => (finish = r)));
+    const adding = useTimeEntriesStore.getState().addEntry(newEntry);
+    svc.getWeekEntries.mockResolvedValue([]);
+    svc.getCurrentTimesheet.mockReturnValue(mySheet);
+    await useTimeEntriesStore.getState().fetchWeekEntries('me@example.com', week);
+    finish({ ...newEntry, id: 'line_2026-10-07' });
+    await adding;
+    expect(useTimeEntriesStore.getState().entries).toEqual([]);
+  });
+});
