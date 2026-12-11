@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { format, isValid, parseISO } from 'date-fns';
-import { ChatBubbleLeftEllipsisIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
+import {
+  ChatBubbleLeftEllipsisIcon,
+  PencilIcon,
+  PencilSquareIcon,
+} from '@heroicons/react/24/outline';
 import { Button, Modal } from '@/components/ui';
 import { bcClient } from '@/services/bc';
 import { useCompanyStore } from '@/hooks';
@@ -22,7 +26,7 @@ const byline = (note: BCProjectNote) => {
 /**
  * The project's status: its latest Note in Business Central (the Notes factbox on the
  * Project card), with who wrote it and when, a way to post a new one, and the earlier
- * notes a click away. Nothing on Timmie BC Extensions before 1.25, which can't read notes.
+ * notes a click away. Your own notes can be corrected (Timmie BC Extension 1.28+). Nothing on Timmie BC Extensions before 1.25, which can't read notes.
  */
 export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
   const companyVersion = useCompanyStore((state) => state.companyVersion);
@@ -30,6 +34,8 @@ export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
   const [notes, setNotes] = useState<BCProjectNote[] | undefined>();
   const [loadError, setLoadError] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  // The note being corrected; undefined when posting a new one
+  const [editingNote, setEditingNote] = useState<BCProjectNote | undefined>();
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   // The latest load, first or a Retry: an earlier one finishing late (say for the project
@@ -68,17 +74,44 @@ export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
 
   const [latest, ...earlier] = notes;
 
+  const startNew = () => {
+    setEditingNote(undefined);
+    setIsEditing(true);
+  };
+  const startEdit = (note: BCProjectNote) => {
+    setIsHistoryOpen(false);
+    setEditingNote(note);
+    setIsEditing(true);
+  };
+
+  // A pencil on the user's own notes, to fix a typo
+  const editButton = (note: BCProjectNote) =>
+    note.isMine ? (
+      <button
+        type="button"
+        onClick={() => startEdit(note)}
+        title="Edit this note"
+        aria-label="Edit this note"
+        className="hover:text-timmie-400 shrink-0 text-gray-500 print:hidden"
+      >
+        <PencilIcon className="h-3.5 w-3.5" />
+      </button>
+    ) : null;
+
   return (
     <div className="mt-3 max-w-3xl">
       {latest ? (
         <div className="border-timmie-500/60 bg-dark-800/60 rounded-r-lg border-l-2 py-2 pr-3 pl-3">
-          <p className="text-sm whitespace-pre-line text-gray-200">{latest.note}</p>
+          <div className="flex items-start gap-2">
+            <p className="flex-1 text-sm whitespace-pre-line text-gray-200">{latest.note}</p>
+            {editButton(latest)}
+          </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
             <span>{byline(latest)}</span>
             <span className="flex items-center gap-3 print:hidden">
               <button
                 type="button"
-                onClick={() => setIsEditing(true)}
+                onClick={startNew}
                 className="text-timmie-400 hover:text-timmie-300"
               >
                 Update status
@@ -98,7 +131,7 @@ export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
       ) : (
         <button
           type="button"
-          onClick={() => setIsEditing(true)}
+          onClick={startNew}
           className="hover:text-timmie-400 flex items-center gap-1.5 text-sm text-gray-500 print:hidden"
         >
           <PencilSquareIcon className="h-4 w-4" />
@@ -106,14 +139,17 @@ export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
         </button>
       )}
 
-      <NewNoteModal
+      <NoteModal
         isOpen={isEditing}
         jobNo={jobNo}
+        editing={editingNote}
         onClose={() => setIsEditing(false)}
-        onAdded={(note) => {
+        onSaved={(note) => {
           // An empty reply carries no note to show: read them back instead
-          if (note?.id) setNotes((current) => [note, ...(current ?? [])]);
-          else void load();
+          if (!note?.id) void load();
+          else if (editingNote)
+            setNotes((current) => current?.map((n) => (n.id === note.id ? note : n)));
+          else setNotes((current) => [note, ...(current ?? [])]);
           setIsEditing(false);
         }}
       />
@@ -133,7 +169,10 @@ export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
                 i === 0 ? 'border-timmie-500/40 bg-timmie-500/5' : 'border-dark-600'
               )}
             >
-              <p className="text-sm whitespace-pre-line text-gray-200">{note.note}</p>
+              <div className="flex items-start gap-2">
+                <p className="flex-1 text-sm whitespace-pre-line text-gray-200">{note.note}</p>
+                {editButton(note)}
+              </div>
               <p className="mt-1 text-xs text-gray-500">
                 {byline(note)}
                 {i === 0 && ' · current status'}
@@ -152,7 +191,7 @@ export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
             size="sm"
             onClick={() => {
               setIsHistoryOpen(false);
-              setIsEditing(true);
+              startNew();
             }}
             className="shrink-0"
           >
@@ -165,28 +204,31 @@ export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
   );
 }
 
-function NewNoteModal({
+// Posts a new note, or corrects one the user wrote (editing)
+function NoteModal({
   isOpen,
   jobNo,
+  editing,
   onClose,
-  onAdded,
+  onSaved,
 }: {
   isOpen: boolean;
   jobNo: string;
+  editing?: BCProjectNote;
   onClose: () => void;
-  onAdded: (note: BCProjectNote) => void;
+  onSaved: (note: BCProjectNote) => void;
 }) {
   const [text, setText] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // A fresh note each time it opens
+  // A fresh note each time it opens, or the one being corrected
   useEffect(() => {
     if (isOpen) {
-      setText('');
+      setText(editing?.note ?? '');
       setError(null);
     }
-  }, [isOpen]);
+  }, [isOpen, editing]);
 
   const save = async () => {
     const note = text.trim();
@@ -194,7 +236,11 @@ function NewNoteModal({
     setIsSaving(true);
     setError(null);
     try {
-      onAdded(await bcClient.addProjectNote(jobNo, note));
+      onSaved(
+        editing
+          ? await bcClient.updateProjectNote(editing.id, note)
+          : await bcClient.addProjectNote(jobNo, note)
+      );
     } catch (err) {
       setError(explainBcError(err).message);
     } finally {
@@ -208,7 +254,7 @@ function NewNoteModal({
     <Modal
       isOpen={isOpen}
       onClose={isSaving ? () => {} : onClose}
-      title="Update project status"
+      title={editing ? 'Edit status note' : 'Update project status'}
       size="md"
     >
       <form
@@ -219,8 +265,17 @@ function NewNoteModal({
         className="space-y-3"
       >
         <label htmlFor="project-status-note" className="block text-sm text-gray-400">
-          Where things stand, e.g. &ldquo;Blocked on the Azure database&rdquo;. It&apos;s added to
-          the project&apos;s Notes in Business Central; earlier notes are kept.
+          {editing ? (
+            <>
+              Correct your note, e.g. a typo. It keeps its date, and changes in the project&apos;s
+              Notes in Business Central too.
+            </>
+          ) : (
+            <>
+              Where things stand, e.g. &ldquo;Blocked on the Azure database&rdquo;. It&apos;s added
+              to the project&apos;s Notes in Business Central; earlier notes are kept.
+            </>
+          )}
         </label>
         <textarea
           id="project-status-note"
@@ -236,14 +291,18 @@ function NewNoteModal({
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-1 text-xs text-gray-500">
             <ChatBubbleLeftEllipsisIcon className="h-4 w-4" />
-            Posted as you, with today&apos;s date
+            {editing ? byline(editing) : <>Posted as you, with today&apos;s date</>}
           </span>
           <div className="flex gap-2">
             <Button type="button" variant="ghost" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
-            <Button type="submit" isLoading={isSaving} disabled={!text.trim()}>
-              Post
+            <Button
+              type="submit"
+              isLoading={isSaving}
+              disabled={!text.trim() || (!!editing && text.trim() === editing.note.trim())}
+            >
+              {editing ? 'Save' : 'Post'}
             </Button>
           </div>
         </div>
