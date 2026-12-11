@@ -264,3 +264,24 @@ export function sourceLinkCandidates(
   }
   return out;
 }
+
+/**
+ * What to tell the user when "Always map this" couldn't save its link after the entry saved.
+ * BC allows one project per source, so "already linked" is a warning, not a failure: the
+ * entry is saved and Poppie keeps mapping the source to the project it's linked to.
+ */
+export function linkFailureNotice(
+  message: string,
+  jobNo: string,
+  label: string
+): { kind: 'warning' | 'error'; text: string } {
+  const linkedTo = /already linked to project (\S+?)\.?$/i.exec(message.trim())?.[1];
+  if (!linkedTo) return { kind: 'error', text: `Entry saved, but the link wasn't: ${message}` };
+  return {
+    kind: 'warning',
+    text:
+      linkedTo === jobNo
+        ? `Entry saved. Poppie already maps ${label} to ${jobNo}.`
+        : `Entry saved. ${message} Change it on that project's page to map it here.`,
+  };
+}
