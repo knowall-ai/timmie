@@ -14,6 +14,8 @@ That includes customer names, project names and descriptions, job/task names tha
 
 - **Use demo data for screenshots and examples.** Take screenshots from the Business Central demo company **CRONUS UK Ltd.** (in a sandbox environment), or describe examples with **Contoso**. Populate the demo company with whatever projects, timesheets and plan allocations the screenshot needs.
 - **If a screenshot must come from a real company**, blur every client-identifying area and every monetary amount _before_ committing it, e.g. the project title and customer line, the Plan grid's project column, customer labels, the cost and price cards, and £ chart axes, labels and legends. Then open the image and check it yourself; OCR alone misses small text.
+- **Passing mentions count too.** Don't name other clients or their projects in commit messages or docs, even in passing ("copied from the X repo", "X-style"). Say "another KnowAll AI project" instead.
+- **When importing another repository's history** (a subtree or copied folder), search its commit messages and files for client names (`git log -i -E --grep=...`, `git grep -i ...`) and reword them before the PR; after it reaches `main` it means rewriting `main`.
 - **Before pushing or opening a PR**, check the description and every image for client names.
 - **If client data does get pushed**, rewrite the branch history so the original never appears, then force-push. Replacing the file in a new commit isn't enough. Old commits stay reachable on GitHub by SHA, so also ask GitHub Support to purge the cached commits.
 
