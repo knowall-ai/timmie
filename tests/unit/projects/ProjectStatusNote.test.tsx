@@ -195,4 +195,24 @@ describe('ProjectStatusNote', () => {
     await screen.findByText('Blocked on the Azure database');
     expect(screen.queryByRole('button', { name: 'Edit this note' })).not.toBeInTheDocument();
   });
+
+  it("shows Business Central's reason when it refuses an edit", async () => {
+    getProjectNotes.mockResolvedValue([
+      { ...note(2, 'Long note', '2026-10-15T15:20:00Z'), isMine: true },
+    ]);
+    updateProjectNote.mockRejectedValue(
+      new Error(
+        'BC API Error (400): {"error":{"code":"Application_DialogException","message":"This note is longer than 2048 characters, so change it in Business Central.  CorrelationId:  0000"}}'
+      )
+    );
+    render(<ProjectStatusNote jobNo="PR00060" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit this note' }));
+    fireEvent.change(screen.getByLabelText(/Correct your note/), { target: { value: 'Shorter' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(
+        'This note is longer than 2048 characters, so change it in Business Central.'
+      )
+    ).toBeInTheDocument();
+  });
 });

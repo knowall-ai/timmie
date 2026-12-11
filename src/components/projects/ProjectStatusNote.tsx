@@ -11,6 +11,7 @@ import { Button, Modal } from '@/components/ui';
 import { bcClient } from '@/services/bc';
 import { useCompanyStore } from '@/hooks';
 import { cn, explainBcError } from '@/utils';
+import { bcErrorText } from '@/utils/projectSourceLinks';
 import type { BCProjectNote } from '@/types';
 
 // Notes are free text in Business Central; the API keeps up to this many characters
@@ -54,6 +55,9 @@ export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
 
   useEffect(() => {
     setNotes(undefined);
+    // An editor left open for the previous project would save to its note
+    setIsEditing(false);
+    setEditingNote(undefined);
     void load();
     return () => {
       latestLoad.current++;
@@ -242,7 +246,14 @@ function NoteModal({
           : await bcClient.addProjectNote(jobNo, note)
       );
     } catch (err) {
-      setError(explainBcError(err).message);
+      // A refusal (400) carries Business Central's reason, e.g. "Only the person who wrote a
+      // note can change it": show that, not a generic error
+      const explained = explainBcError(err).message;
+      setError(
+        err instanceof Error && err.message.startsWith('BC API Error (400)')
+          ? bcErrorText(err, explained)
+          : explained
+      );
     } finally {
       setIsSaving(false);
     }
