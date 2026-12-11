@@ -1762,6 +1762,18 @@ class BusinessCentralClient {
     });
   }
 
+  /** Replaces the text of a note the signed-in user wrote, e.g. to fix a typo; its date stays */
+  async updateProjectNote(id: number, note: string): Promise<BCProjectNote> {
+    // A Record Link ID: a whole number, so nothing else ends up in the URL
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`Invalid project note id: ${id}`);
+    return this.customApiFetch<BCProjectNote>(`/projectNotes(${id})`, {
+      method: 'PATCH',
+      // Notes are read per request, so they carry no ETag
+      headers: { 'If-Match': '*' },
+      body: JSON.stringify({ note }),
+    });
+  }
+
   async createProjectSourceLink(link: BCProjectSourceLinkInput): Promise<BCProjectSourceLink> {
     return this.customApiFetch<BCProjectSourceLink>('/projectSourceLinks', {
       method: 'POST',

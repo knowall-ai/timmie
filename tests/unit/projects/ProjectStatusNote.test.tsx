@@ -4,10 +4,12 @@ import type { BCProjectNote } from '@/types';
 
 const getProjectNotes = vi.fn();
 const addProjectNote = vi.fn();
+const updateProjectNote = vi.fn();
 vi.mock('@/services/bc', () => ({
   bcClient: {
     getProjectNotes: (...args: unknown[]) => getProjectNotes(...args),
     addProjectNote: (...args: unknown[]) => addProjectNote(...args),
+    updateProjectNote: (...args: unknown[]) => updateProjectNote(...args),
   },
 }));
 
@@ -25,6 +27,7 @@ const note = (id: number, text: string, createdAt: string): BCProjectNote => ({
 beforeEach(() => {
   getProjectNotes.mockReset();
   addProjectNote.mockReset();
+  updateProjectNote.mockReset();
 });
 
 describe('ProjectStatusNote', () => {
@@ -154,5 +157,62 @@ describe('ProjectStatusNote', () => {
     const { container } = render(<ProjectStatusNote jobNo="PR00060" />);
     await waitFor(() => expect(getProjectNotes).toHaveBeenCalledTimes(2));
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('corrects your own note in place, keeping its date', async () => {
+    getProjectNotes.mockResolvedValue([
+      { ...note(2, 'This shoul dbe for bugs', '2026-10-15T15:20:00Z'), isMine: true },
+      note(1, 'Design signed off', '2026-10-01T09:00:00Z'),
+    ]);
+    updateProjectNote.mockResolvedValue({
+      ...note(2, 'This should be for bugs', '2026-10-15T15:20:00Z'),
+      isMine: true,
+    });
+    render(<ProjectStatusNote jobNo="PR00060" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit this note' }));
+    const editor = screen.getByRole('dialog', { name: 'Edit status note' });
+    const box = within(editor).getByLabelText(/Correct your note/) as HTMLTextAreaElement;
+    expect(box.value).toBe('This shoul dbe for bugs');
+    // Unchanged: nothing to save
+    expect(within(editor).getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(box, { target: { value: 'This should be for bugs' } });
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(updateProjectNote).toHaveBeenCalledWith(2, 'This should be for bugs')
+    );
+    expect(await screen.findByText('This should be for bugs')).toBeInTheDocument();
+    expect(addProjectNote).not.toHaveBeenCalled();
+    // Corrected, not added: still one earlier note
+    expect(screen.getByRole('button', { name: 'Earlier notes (1)' })).toBeInTheDocument();
+  });
+
+  it("offers no edit on someone else's note, or on an older extension", async () => {
+    getProjectNotes.mockResolvedValue([
+      { ...note(2, 'Blocked on the Azure database', '2026-10-15T15:20:00Z'), isMine: false },
+      note(1, 'Design signed off', '2026-10-01T09:00:00Z'),
+    ]);
+    render(<ProjectStatusNote jobNo="PR00060" />);
+    await screen.findByText('Blocked on the Azure database');
+    expect(screen.queryByRole('button', { name: 'Edit this note' })).not.toBeInTheDocument();
+  });
+
+  it("shows Business Central's reason when it refuses an edit", async () => {
+    getProjectNotes.mockResolvedValue([
+      { ...note(2, 'Long note', '2026-10-15T15:20:00Z'), isMine: true },
+    ]);
+    updateProjectNote.mockRejectedValue(
+      new Error(
+        'BC API Error (400): {"error":{"code":"Application_DialogException","message":"This note is longer than 2048 characters, so change it in Business Central.  CorrelationId:  0000"}}'
+      )
+    );
+    render(<ProjectStatusNote jobNo="PR00060" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit this note' }));
+    fireEvent.change(screen.getByLabelText(/Correct your note/), { target: { value: 'Shorter' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(
+        'This note is longer than 2048 characters, so change it in Business Central.'
+      )
+    ).toBeInTheDocument();
   });
 });
