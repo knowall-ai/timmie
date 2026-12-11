@@ -50,6 +50,7 @@ vi.mock('@/services/bc', () => ({
   NoTimesheetError: class extends Error {},
   TimesheetNotEditableError: class extends Error {},
   timeEntryService: {
+    clearCurrent: vi.fn(),
     getWeekEntries: (...args: unknown[]) => getWeekEntries(...args),
     copyFromPreviousWeek: (...args: unknown[]) => copyFromPreviousWeek(...args),
     createEntry: (...args: unknown[]) => createEntry(...args),

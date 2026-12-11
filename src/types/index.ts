@@ -273,6 +273,9 @@ export interface BCTimeSheet {
   startingDate: string;
   endingDate: string;
   approverUserId?: string;
+  /** The signed-in user approves this timesheet (or is a time sheet admin), so can reopen
+   * and correct it once approved (Timmie BC Extension 1.29+) */
+  canApprove?: boolean;
   // Status FlowFields - individual lines have statuses, these aggregate
   openExists: boolean;
   submittedExists: boolean;
