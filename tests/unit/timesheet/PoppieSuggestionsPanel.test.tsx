@@ -103,6 +103,15 @@ describe('PoppieSuggestionsPanel Add and Edit', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('shows the customer before the project and task', () => {
+    suggestions = [suggestion({})];
+    renderPanel();
+
+    expect(
+      within(row('Contoso stand-up')).getByText(/Contoso Ltd · Support · Support/)
+    ).toBeTruthy();
+  });
+
   it('shows an error toast when the one-click add fails', async () => {
     suggestions = [suggestion({})];
     addEntry.mockRejectedValue(new Error('BC down'));

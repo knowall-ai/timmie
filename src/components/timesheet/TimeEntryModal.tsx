@@ -186,12 +186,16 @@ export function TimeEntryModal({
       setNotes(entry.notes || '');
     } else if (prefill) {
       // New entry from a suggestion - match its job/task codes to the loaded projects
-      const project = prefill.projectCode
+      const suggested = prefill.projectCode
         ? projects.find((p) => p.code === prefill.projectCode)
         : undefined;
+      // The project dropdown lists active projects only. Pre-filling an inactive one would
+      // show the first project in the list while saving to the hidden inactive one, which
+      // BC rejects; keep its customer and leave the project for the user to choose
+      const project = suggested?.status === 'active' ? suggested : undefined;
       // No project on the suggestion: leave the customer for the user to pick, rather than
       // defaulting to the first one (which would book the time to an unrelated customer)
-      setCustomerId(project ? findMatchingCustomerOption(project) : '');
+      setCustomerId(suggested ? findMatchingCustomerOption(suggested) : '');
       setProjectId(project?.id || '');
       const task = project?.tasks.find((t) => t.code === prefill.taskCode);
       setTaskId(task?.id || '');

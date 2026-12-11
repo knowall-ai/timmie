@@ -519,6 +519,7 @@ export function PoppieSuggestionsPanel({
                           <p className="text-dark-400 truncate text-xs">
                             {s.jobNo ? (
                               <>
+                                {project?.customerName && <>{project.customerName} · </>}
                                 {project?.name || s.jobNo}
                                 {(task?.name || s.jobTaskNo) && <> · {task?.name || s.jobTaskNo}</>}
                               </>

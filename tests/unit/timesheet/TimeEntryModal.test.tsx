@@ -31,6 +31,16 @@ const projects = [
     status: 'active',
     tasks: [{ id: 't3', code: '300', name: 'Run' }],
   },
+  {
+    // Completed: not in the project dropdown
+    id: 'p4',
+    code: 'PR00040',
+    name: 'Old support block',
+    customerNo: 'C00280',
+    customerName: 'Contoso Ltd',
+    status: 'completed',
+    tasks: [{ id: 't4', code: '400', name: 'Support block' }],
+  },
 ];
 
 vi.mock('@/hooks', () => ({
@@ -92,6 +102,15 @@ describe('TimeEntryModal from a suggestion', () => {
     const options = [...customerSelect().options].filter((o) => o.value);
     expect(options.map((o) => o.value)).toEqual(['no:C00010', 'no:C00280']);
     expect(customerSelect().value).toBe('no:C00280');
+  });
+
+  it("doesn't pre-fill an inactive project the dropdown can't show", () => {
+    // The dropdown would show another project while the form saved the hidden inactive one
+    open({ key: 's4', projectCode: 'PR00040', taskCode: '400', hours: 0.25 });
+    const [, customer, project, task] = screen.getAllByRole('combobox') as HTMLSelectElement[];
+    expect(customer.value).toBe('no:C00280');
+    expect(project.value).toBe('');
+    expect([...task.options].map((o) => o.value)).not.toContain('t4');
   });
 });
 
