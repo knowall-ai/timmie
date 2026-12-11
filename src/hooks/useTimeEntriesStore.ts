@@ -25,8 +25,9 @@ interface TimeEntriesStore {
   noResourceExists: boolean;
   extensionNotInstalled: boolean;
   userEmail: string | null;
-  // A teammate's timesheet is on screen (and current): edits go to it, the timer doesn't
-  viewingTeammateTimesheet: boolean;
+  // Whose timesheet is loaded: a teammate's (edits by their approver go to it), or null for
+  // the user's own. Set when a load starts, so it always names the week being shown.
+  viewedTeammate: Teammate | null;
   // Resource the missing timesheet would belong to, so it can be created from the UI
   missingTimesheetResourceNo: string | null;
   // Week the missing timesheet is for, captured with the resource so Create can't drift
@@ -73,6 +74,17 @@ interface TimeEntriesStore {
 // Latest week/person load, so a slower earlier one can't overwrite its result
 let weekFetchSeq = 0;
 
+/** Reload whichever week is on screen (yours or a teammate's); a failure here is non-fatal. */
+async function reloadShownWeek(get: () => TimeEntriesStore): Promise<void> {
+  const { viewedTeammate, userEmail, currentWeekStart } = get();
+  try {
+    if (viewedTeammate) await get().fetchTeammateEntries(viewedTeammate, currentWeekStart);
+    else if (userEmail) await get().fetchWeekEntries(userEmail, currentWeekStart);
+  } catch {
+    // the status shown already came from the action itself
+  }
+}
+
 export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
   entries: [],
   currentWeekStart: getWeekStart(new Date()),
@@ -86,7 +98,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
   noResourceExists: false,
   extensionNotInstalled: false,
   userEmail: null,
-  viewingTeammateTimesheet: false,
+  viewedTeammate: null,
   missingTimesheetResourceNo: null,
   missingTimesheetWeek: null,
   timesheetVersionStamp: null,
@@ -104,7 +116,11 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
       missingTimesheetResourceNo: null,
       missingTimesheetWeek: null,
       userEmail: userId,
-      viewingTeammateTimesheet: false,
+      viewedTeammate: null,
+      // Switching back from a teammate: none of theirs stays on screen, or editable, meanwhile
+      ...(get().viewedTeammate
+        ? { entries: [], currentTimesheet: null, timesheetStatus: null }
+        : {}),
     });
 
     try {
@@ -163,7 +179,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
         });
       } else {
         const message = error instanceof Error ? error.message : 'Failed to fetch entries';
-        set({ error: message, isLoading: false });
+        set({ error: message, isLoading: false, currentTimesheet: null, timesheetStatus: null });
       }
     }
   },
@@ -178,7 +194,11 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
       noTimesheetExists: false,
       missingTimesheetResourceNo: null,
       missingTimesheetWeek: null,
-      viewingTeammateTimesheet: true,
+      viewedTeammate: teammate,
+      // Another person: nothing of the last one's stays on screen, or editable, meanwhile
+      ...(get().viewedTeammate?.resourceNo !== teammate.resourceNo
+        ? { entries: [], currentTimesheet: null, timesheetStatus: null }
+        : {}),
     });
 
     try {
@@ -216,10 +236,30 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
 
   addEntry: async (entryData, options) => {
     const commit = setIfSameCompany(set);
-    // The timer's time is the user's own: with a teammate's timesheet on screen, it goes to
-    // the user's timesheet without touching the one shown
-    if (options?.ownTimesheetEmail && get().viewingTeammateTimesheet) {
-      return timeEntryService.createEntryOnOwnTimesheet(entryData, options.ownTimesheetEmail);
+    // The timer's time is the user's own. It goes through the timesheet on screen only when
+    // that's the user's own for that day; otherwise straight to the user's timesheet for the
+    // day, leaving the one shown alone (a teammate's, or another week).
+    if (options && 'ownTimesheetEmail' in options) {
+      const { viewedTeammate, currentTimesheet } = get();
+      const shown = timeEntryService.getCurrentTimesheet();
+      const ownOnScreen =
+        !viewedTeammate &&
+        !!currentTimesheet &&
+        shown?.id === currentTimesheet.id &&
+        entryData.date >= currentTimesheet.startingDate &&
+        entryData.date <= currentTimesheet.endingDate;
+      if (!ownOnScreen) {
+        try {
+          if (!options.ownTimesheetEmail) throw new Error('Sign in again to save timed time.');
+          return await timeEntryService.createEntryOnOwnTimesheet(
+            entryData,
+            options.ownTimesheetEmail
+          );
+        } catch (error) {
+          commit({ error: error instanceof Error ? error.message : 'Failed to save timed time' });
+          throw error;
+        }
+      }
     }
     try {
       const entry = await timeEntryService.createEntry(entryData);
@@ -317,6 +357,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
     // Supersede any week load still in flight (e.g. the previous company's), so it
     // can't repopulate the store after it's been cleared
     weekFetchSeq += 1;
+    timeEntryService.clearCurrent();
     set({
       entries: [],
       isLoading: false,
@@ -329,7 +370,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
       missingTimesheetResourceNo: null,
       missingTimesheetWeek: null,
       userEmail: null,
-      viewingTeammateTimesheet: false,
+      viewedTeammate: null,
     });
   },
 
@@ -418,6 +459,8 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
         timesheetStatus: status,
         isLoading: false,
       });
+      // Reload the week, so its lines' statuses (and the version stamp) follow the header's
+      await reloadShownWeek(get);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to submit timesheet';
       commit({ error: message, isLoading: false });
@@ -437,6 +480,8 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
         timesheetStatus: status,
         isLoading: false,
       });
+      // Reload the week, so its lines' statuses (and the version stamp) follow the header's
+      await reloadShownWeek(get);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to reopen timesheet';
       commit({ error: message, isLoading: false });

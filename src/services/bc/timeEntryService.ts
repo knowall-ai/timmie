@@ -161,6 +161,35 @@ export const timeEntryService = {
   _currentTimesheetLines: [] as BCTimeSheetLine[],
   _currentTimesheetDetails: [] as BCTimeSheetDetail[],
   _currentProjectsByNumber: new Map<string, BCProject>(),
+  // Bumped by each week load: a load only sets the current timesheet if no newer one started,
+  // so a slow load of one person's week can't take over from the week now on screen
+  _loadSeq: 0,
+
+  /**
+   * Forget the current timesheet, so nothing is written to it until the next load lands
+   * (a week or person switch, or a company switch).
+   */
+  clearCurrent(): void {
+    this._loadSeq += 1;
+    this._currentTimesheet = null;
+    this._currentTimesheetLines = [];
+    this._currentTimesheetDetails = [];
+  },
+
+  /** Make a loaded timesheet current, unless a newer load has started since `seq`. */
+  _setCurrent(
+    seq: number,
+    timesheet: BCTimeSheet,
+    lines: BCTimeSheetLine[],
+    details: BCTimeSheetDetail[],
+    projectsByNumber: Map<string, BCProject>
+  ): void {
+    if (seq !== this._loadSeq) return;
+    this._currentTimesheet = timesheet;
+    this._currentTimesheetLines = lines;
+    this._currentTimesheetDetails = details;
+    this._currentProjectsByNumber = projectsByNumber;
+  },
 
   /**
    * Get the timesheet for a user and week.
@@ -182,6 +211,10 @@ export const timeEntryService = {
    * Fetches from BC Timesheet API.
    */
   async getEntries(startDate: Date, endDate: Date, userId: string): Promise<TimeEntry[]> {
+    // Nothing is current until this week loads
+    this.clearCurrent();
+    const seq = this._loadSeq;
+
     // Get the user's resource number
     const resource = await bcClient.getResourceByEmail(userId);
     if (!resource) {
@@ -200,20 +233,11 @@ export const timeEntryService = {
       ]);
 
       // Cache for later operations
-      this._currentTimesheet = timesheet;
-      this._currentTimesheetLines = lines;
-      this._currentTimesheetDetails = details;
-      this._currentProjectsByNumber = projectsByNumber;
+      this._setCurrent(seq, timesheet, lines, details, projectsByNumber);
 
       return bcDataToTimeEntries(lines, details, timesheet, userId, projectsByNumber);
     } catch (error) {
-      if (error instanceof NoTimesheetError || error instanceof NoResourceError) {
-        // Clear cache
-        this._currentTimesheet = null;
-        this._currentTimesheetLines = [];
-        this._currentTimesheetDetails = [];
-        throw error;
-      }
+      // Nothing was made current (cleared at the start), so a failed load leaves nothing to write to
       throw error;
     }
   },
@@ -574,11 +598,18 @@ export const timeEntryService = {
       throw new Error('No timesheet loaded. Please refresh the page.');
     }
 
-    await bcClient.submitTimeSheet(this._currentTimesheet.id);
+    const timesheetId = this._currentTimesheet.id;
+    await bcClient.submitTimeSheet(timesheetId);
     toast.success('Timesheet submitted for approval.');
 
-    // Refresh timesheet to get updated status
-    this._currentTimesheet = await bcClient.getTimeSheet(this._currentTimesheet.id);
+    // Refresh its status, unless another week or person was opened meanwhile. A failed
+    // refresh isn't a failed submit: the caller reloads the week anyway.
+    try {
+      const refreshed = await bcClient.getTimeSheet(timesheetId);
+      if (this._currentTimesheet?.id === timesheetId) this._currentTimesheet = refreshed;
+    } catch {
+      // keep the old header; the reload brings the new status
+    }
   },
 
   /**
@@ -589,11 +620,18 @@ export const timeEntryService = {
       throw new Error('No timesheet loaded. Please refresh the page.');
     }
 
-    await bcClient.reopenTimeSheet(this._currentTimesheet.id);
+    const timesheetId = this._currentTimesheet.id;
+    await bcClient.reopenTimeSheet(timesheetId);
     toast.success('Timesheet reopened for editing.');
 
-    // Refresh timesheet to get updated status
-    this._currentTimesheet = await bcClient.getTimeSheet(this._currentTimesheet.id);
+    // Refresh its status, unless another week or person was opened meanwhile. A failed
+    // refresh isn't a failed reopen: the caller reloads the week anyway.
+    try {
+      const refreshed = await bcClient.getTimeSheet(timesheetId);
+      if (this._currentTimesheet?.id === timesheetId) this._currentTimesheet = refreshed;
+    } catch {
+      // keep the old header; the reload brings the new status
+    }
   },
 
   /**
@@ -751,6 +789,9 @@ export const timeEntryService = {
    * Get entries for a teammate from Business Central.
    */
   async getTeammateEntries(weekStart: Date, teammate: Teammate): Promise<TimeEntry[]> {
+    // Nothing is current until their week loads
+    this.clearCurrent();
+    const seq = this._loadSeq;
     try {
       const timesheet = await this.getTimesheet(teammate.resourceNo, weekStart);
       const [lines, details, projectsByNumber] = await Promise.all([
@@ -761,19 +802,13 @@ export const timeEntryService = {
 
       // The timesheet on screen is the current one: its approver can correct it, and its
       // status shows (edits are only offered when canApprove)
-      this._currentTimesheet = timesheet;
-      this._currentTimesheetLines = lines;
-      this._currentTimesheetDetails = details;
-      this._currentProjectsByNumber = projectsByNumber;
+      this._setCurrent(seq, timesheet, lines, details, projectsByNumber);
 
       return bcDataToTimeEntries(lines, details, timesheet, teammate.id, projectsByNumber);
     } catch (error) {
       // A missing timesheet is actionable - the caller can offer to create one - so
       // it travels up rather than being flattened into an empty week like the rest.
-      // Nothing of theirs is current: nothing can be written to the wrong timesheet
-      this._currentTimesheet = null;
-      this._currentTimesheetLines = [];
-      this._currentTimesheetDetails = [];
+      // Nothing of theirs was made current (cleared at the start)
       if (error instanceof NoTimesheetError) {
         throw error;
       }

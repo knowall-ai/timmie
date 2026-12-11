@@ -5,6 +5,8 @@ const getTimeSheetLines = vi.fn();
 const getAllTimeSheetDetails = vi.fn();
 const getProjects = vi.fn();
 const getResourceByEmail = vi.fn();
+const getTimeSheet = vi.fn();
+const reopenTimeSheet = vi.fn();
 const createTimeSheetLine = vi.fn();
 const setHoursForDate = vi.fn();
 
@@ -20,6 +22,8 @@ vi.mock('@/services/bc/bcClient', () => ({
     getAllTimeSheetDetails: (...args: unknown[]) => getAllTimeSheetDetails(...args),
     getProjects: (...args: unknown[]) => getProjects(...args),
     getResourceByEmail: (...args: unknown[]) => getResourceByEmail(...args),
+    getTimeSheet: (...args: unknown[]) => getTimeSheet(...args),
+    reopenTimeSheet: (...args: unknown[]) => reopenTimeSheet(...args),
     createTimeSheetLine: (...args: unknown[]) => createTimeSheetLine(...args),
     setHoursForDate: (...args: unknown[]) => setHoursForDate(...args),
     getTimesheetDisplayStatus: (ts: { openExists?: boolean; approvedExists?: boolean }) =>
@@ -105,5 +109,47 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
       )
     ).rejects.toThrow();
     expect(createTimeSheetLine).not.toHaveBeenCalled();
+  });
+
+  it('keeps the newest load current when an older one finishes last', async () => {
+    let finishOld: (v: unknown[]) => void = () => {};
+    getTimeSheets
+      .mockReturnValueOnce(new Promise((r) => (finishOld = r)))
+      .mockResolvedValueOnce([{ id: 'ts-3', number: 'TS003', openExists: true }]);
+    const older = timeEntryService.getTeammateEntries(week, teammate);
+    await timeEntryService.getTeammateEntries(week, {
+      id: 'user-3',
+      resourceNo: 'R003',
+    } as Teammate);
+    finishOld([{ id: 'ts-2', number: 'TS002', openExists: true }]);
+    await older;
+    expect(timeEntryService.getCurrentTimesheet()?.number).toBe('TS003');
+  });
+
+  it("doesn't put a reopened timesheet back over the one opened meanwhile", async () => {
+    getTimeSheets.mockResolvedValueOnce([{ id: 'ts-2', number: 'TS002', approvedExists: true }]);
+    await timeEntryService.getTeammateEntries(week, teammate);
+    reopenTimeSheet.mockResolvedValue(undefined);
+    let finishRefresh: (v: unknown) => void = () => {};
+    getTimeSheet.mockReturnValue(new Promise((r) => (finishRefresh = r)));
+    const reopening = timeEntryService.reopenTimesheet();
+    await Promise.resolve();
+    getTimeSheets.mockResolvedValueOnce([{ id: 'ts-3', number: 'TS003', openExists: true }]);
+    await timeEntryService.getTeammateEntries(week, {
+      id: 'user-3',
+      resourceNo: 'R003',
+    } as Teammate);
+    finishRefresh({ id: 'ts-2', number: 'TS002', openExists: true });
+    await reopening;
+    expect(reopenTimeSheet).toHaveBeenCalledWith('ts-2');
+    expect(timeEntryService.getCurrentTimesheet()?.number).toBe('TS003');
+  });
+
+  it('treats a failed status refresh after a reopen as done', async () => {
+    getTimeSheets.mockResolvedValueOnce([{ id: 'ts-2', number: 'TS002', approvedExists: true }]);
+    await timeEntryService.getTeammateEntries(week, teammate);
+    reopenTimeSheet.mockResolvedValue(undefined);
+    getTimeSheet.mockRejectedValue(new Error('offline'));
+    await expect(timeEntryService.reopenTimesheet()).resolves.toBeUndefined();
   });
 });

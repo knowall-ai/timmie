@@ -84,6 +84,7 @@ export function WeeklyTimesheet() {
     isTimesheetEditable,
     moveEntryDate,
     timesheetVersionStamp,
+    viewedTeammate,
   } = useTimeEntriesStore();
 
   const {
@@ -143,9 +144,16 @@ export function WeeklyTimesheet() {
 
   // A teammate's timesheet can be corrected by its approver (or a time sheet admin):
   // reopened once approved, edited, and submitted again for a fresh approval
-  const canActForTeammate = isViewingTeammate && currentTimesheet?.canApprove === true;
+  // (only once their own timesheet has loaded: not the one on screen before it)
+  const canActForTeammate =
+    isViewingTeammate &&
+    viewedTeammate?.resourceNo === selectedTeammate.resourceNo &&
+    currentTimesheet?.resourceNo === selectedTeammate.resourceNo &&
+    currentTimesheet.canApprove === true;
+  // Your own: only once no teammate's timesheet is loaded
+  const canEditOwn = !isViewingTeammate && !viewedTeammate;
   // Determine if editing is allowed
-  const canEdit = (!isViewingTeammate || canActForTeammate) && isTimesheetEditable();
+  const canEdit = (canEditOwn || canActForTeammate) && isTimesheetEditable();
 
   // Why Poppie's suggestions can't be added to the timesheet on screen
   const suggestionsReadOnlyReason = isViewingTeammate
