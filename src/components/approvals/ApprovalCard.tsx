@@ -41,6 +41,7 @@ import {
   DATE_FORMAT_DAY_SHORT,
 } from '@/utils';
 import type { BillableTarget } from '@/utils';
+import { getProjectCustomerName } from '@/utils/projectCustomer';
 import { buildWeekDailyHours, isOverDailyHours } from './dailyHours';
 
 interface ApprovalCardProps {
@@ -473,6 +474,11 @@ export function ApprovalCard({
                           <span className="bg-dark-700 text-dark-300 rounded px-1.5 py-0.5 font-mono text-xs">
                             {line.jobNo}
                           </span>
+                          {jobsCache[line.jobNo] && (
+                            <span className="text-dark-300 break-words">
+                              {getProjectCustomerName(jobsCache[line.jobNo])}
+                            </span>
+                          )}
                           <Link
                             href={toHref(`/projects/${encodeURIComponent(line.jobNo)}`)}
                             className="hover:text-timmie-400 truncate font-medium hover:underline"
