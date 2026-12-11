@@ -10,8 +10,9 @@ const reopenTimeSheet = vi.fn();
 const createTimeSheetLine = vi.fn();
 const setHoursForDate = vi.fn();
 
-const statusOf = (ts: { openExists?: boolean; approvedExists?: boolean }) =>
-  ts.openExists ? 'Open' : ts.approvedExists ? 'Approved' : 'Open';
+const deleteTimeSheetLine = vi.fn();
+const { getTimesheetDisplayStatus } =
+  await vi.importActual<typeof import('@/utils/timesheetStatus')>('@/utils/timesheetStatus');
 
 vi.mock('@/services/bc/bcClient', () => ({
   bcClient: {
@@ -26,8 +27,9 @@ vi.mock('@/services/bc/bcClient', () => ({
     reopenTimeSheet: (...args: unknown[]) => reopenTimeSheet(...args),
     createTimeSheetLine: (...args: unknown[]) => createTimeSheetLine(...args),
     setHoursForDate: (...args: unknown[]) => setHoursForDate(...args),
-    getTimesheetDisplayStatus: (ts: { openExists?: boolean; approvedExists?: boolean }) =>
-      statusOf(ts),
+    deleteTimeSheetLine: (...args: unknown[]) => deleteTimeSheetLine(...args),
+    getTimesheetDisplayStatus: (ts: Parameters<typeof getTimesheetDisplayStatus>[0]) =>
+      getTimesheetDisplayStatus(ts),
   },
 }));
 
@@ -151,5 +153,71 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
     reopenTimeSheet.mockResolvedValue(undefined);
     getTimeSheet.mockRejectedValue(new Error('offline'));
     await expect(timeEntryService.reopenTimesheet()).resolves.toBeUndefined();
+  });
+
+  describe('a partly approved timesheet whose rejected lines were reopened', () => {
+    const approvedLine = {
+      id: 'line-1',
+      lineNo: 1,
+      type: 'Job',
+      jobNo: 'PR1',
+      jobTaskNo: '100',
+      status: 'Approved',
+    };
+    const openLine = {
+      id: 'line-2',
+      lineNo: 2,
+      type: 'Job',
+      jobNo: 'PR2',
+      jobTaskNo: '100',
+      status: 'Open',
+    };
+    const detail = (lineNo: number, date: string) => ({
+      id: `d-${lineNo}-${date}`,
+      timeSheetNo: 'TS002',
+      timeSheetLineNo: lineNo,
+      date,
+      quantity: 2,
+    });
+
+    beforeEach(async () => {
+      getTimeSheets.mockResolvedValueOnce([
+        { id: 'ts-2', number: 'TS002', openExists: true, approvedExists: true },
+      ]);
+      getTimeSheetLines.mockResolvedValueOnce([approvedLine, openLine]);
+      getAllTimeSheetDetails.mockResolvedValueOnce([
+        detail(1, '2026-10-05'),
+        detail(2, '2026-10-05'),
+        detail(2, '2026-10-06'),
+      ]);
+      await timeEntryService.getTeammateEntries(week, teammate);
+    });
+
+    it('can be edited and submitted again', () => {
+      expect(timeEntryService.isTimesheetEditable()).toBe(true);
+    });
+
+    it("refuses changes to its approved line's time", async () => {
+      await expect(
+        timeEntryService.updateEntry('line-1_2026-10-05', { hours: 3 })
+      ).rejects.toThrow();
+      await expect(timeEntryService.deleteEntry('line-1_2026-10-05')).rejects.toThrow();
+      expect(setHoursForDate).not.toHaveBeenCalled();
+    });
+
+    it('changes its reopened line', async () => {
+      await timeEntryService.updateEntry('line-2_2026-10-05', { hours: 3 });
+      expect(setHoursForDate).toHaveBeenCalledWith('line-2', '2026-10-05', 3);
+    });
+
+    it("doesn't delete a line when another week loads while its day is being cleared", async () => {
+      let finish: (v?: unknown) => void = () => {};
+      setHoursForDate.mockReturnValueOnce(new Promise((r) => (finish = r)));
+      const deleting = timeEntryService.deleteEntry('line-2_2026-10-05');
+      timeEntryService.clearCurrent();
+      finish();
+      await deleting;
+      expect(deleteTimeSheetLine).not.toHaveBeenCalled();
+    });
   });
 });

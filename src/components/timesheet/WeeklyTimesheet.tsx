@@ -282,6 +282,10 @@ export function WeeklyTimesheet() {
       toast.error('Timesheet is not editable. Please reopen it first.');
       return;
     }
+    if (entry.lineStatus === 'Submitted' || entry.lineStatus === 'Approved') {
+      toast.error(`This time is ${entry.lineStatus.toLowerCase()}, so it can't be changed.`);
+      return;
+    }
     setSelectedDate(entry.date);
     setSelectedEntry(entry);
     setIsModalOpen(true);
@@ -647,7 +651,12 @@ Thank you!`)}`}
             </div>
 
             <div className="flex items-center gap-2">
-              {(timesheetStatus === 'Open' || timesheetStatus === 'Partially Submitted') && (
+              {(timesheetStatus === 'Open' ||
+                timesheetStatus === 'Partially Submitted' ||
+                // Rejected lines reopened beside approved ones: submit them again
+                (timesheetStatus === 'Mixed' &&
+                  currentTimesheet.openExists &&
+                  !currentTimesheet.submittedExists)) && (
                 <Button
                   variant="primary"
                   size="sm"

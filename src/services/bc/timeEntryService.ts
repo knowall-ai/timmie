@@ -85,6 +85,17 @@ function parseEntryId(entryId: string): { lineId: string; date: string } | null 
 }
 
 /**
+ * Whether time can be added to a timesheet: Open or Rejected, or with open lines beside
+ * approved ones and nothing awaiting approval (an owner reopened the rejected lines of a
+ * partly approved timesheet). Its approved lines stay read-only line by line.
+ */
+export function isEditableTimesheet(timesheet: BCTimeSheet): boolean {
+  const status = bcClient.getTimesheetDisplayStatus(timesheet);
+  if (status === 'Open' || status === 'Rejected') return true;
+  return status === 'Mixed' && timesheet.openExists && !timesheet.submittedExists;
+}
+
+/**
  * Projects keyed by number, for deciding which time is billable. A failed lookup
  * isn't fatal: entries still load, judged on their lines' chargeable flag alone.
  */
@@ -278,8 +289,14 @@ export const timeEntryService = {
    */
   isTimesheetEditable(): boolean {
     if (!this._currentTimesheet) return false;
-    const status = bcClient.getTimesheetDisplayStatus(this._currentTimesheet);
-    return status === 'Open' || status === 'Rejected';
+    return isEditableTimesheet(this._currentTimesheet);
+  },
+
+  /** A line's own time can be changed only while it's Open or Rejected (not once submitted or approved). */
+  _checkLineEditable(line: BCTimeSheetLine): void {
+    if (line.status !== 'Open' && line.status !== 'Rejected') {
+      throw new TimesheetNotEditableError(line.status);
+    }
   },
 
   /**
@@ -342,10 +359,16 @@ export const timeEntryService = {
       throw new TimesheetNotEditableError(status);
     }
 
+    // The timesheet this started on, and its caches: a week or person loaded meanwhile
+    // replaces the current ones, so updates here then land in caches nobody reads
+    const sheet = this._currentTimesheet;
+    const lines = this._currentTimesheetLines;
+    const details = this._currentTimesheetDetails;
+
     // Always create a new line - BC allows multiple lines for the same project/task
     // Each line can have its own description (notes)
     const line = await bcClient.createTimeSheetLine({
-      timeSheetNo: this._currentTimesheet.number,
+      timeSheetNo: sheet.number,
       type: 'Job',
       jobNo: entry.projectId,
       jobTaskNo: entry.taskId,
@@ -353,15 +376,15 @@ export const timeEntryService = {
     });
 
     // Update cache
-    this._currentTimesheetLines.push(line);
+    lines.push(line);
 
     // Set hours for the date
     await bcClient.setHoursForDate(line.id, entry.date, entry.hours);
 
     // Add detail to cache
-    this._currentTimesheetDetails.push({
+    details.push({
       id: `temp_${line.id}_${entry.date}`,
-      timeSheetNo: this._currentTimesheet.number,
+      timeSheetNo: sheet.number,
       timeSheetLineNo: line.lineNo,
       date: entry.date,
       quantity: entry.hours,
@@ -408,19 +431,20 @@ export const timeEntryService = {
     const { lineId, date } = parsed;
 
     // Find the line
-    const line = this._currentTimesheetLines.find((l) => l.id === lineId);
+    const lines = this._currentTimesheetLines;
+    const details = this._currentTimesheetDetails;
+    const line = lines.find((l) => l.id === lineId);
     if (!line) {
       throw new Error('Timesheet line not found.');
     }
+    this._checkLineEditable(line);
 
     // Update hours if provided
     if (updates.hours !== undefined) {
       await bcClient.setHoursForDate(lineId, date, updates.hours);
 
       // Update cache
-      const detail = this._currentTimesheetDetails.find(
-        (d) => d.timeSheetLineNo === line.lineNo && d.date === date
-      );
+      const detail = details.find((d) => d.timeSheetLineNo === line.lineNo && d.date === date);
       if (detail) {
         detail.quantity = updates.hours;
       }
@@ -434,9 +458,9 @@ export const timeEntryService = {
         { description: updates.notes },
         '*'
       );
-      const lineIndex = this._currentTimesheetLines.findIndex((l) => l.id === line.id);
+      const lineIndex = lines.findIndex((l) => l.id === line.id);
       if (lineIndex >= 0) {
-        this._currentTimesheetLines[lineIndex] = updatedLine;
+        lines[lineIndex] = updatedLine;
       }
     }
 
@@ -485,10 +509,13 @@ export const timeEntryService = {
 
     if (oldDate === newDate) return;
 
+    const sheet = this._currentTimesheet;
+    const seq = this._loadSeq;
     const line = this._currentTimesheetLines.find((l) => l.id === lineId);
     if (!line) {
       throw new Error('Timesheet line not found.');
     }
+    this._checkLineEditable(line);
 
     const oldDetail = this._currentTimesheetDetails.find(
       (d) => d.timeSheetLineNo === line.lineNo && d.date === oldDate
@@ -508,6 +535,9 @@ export const timeEntryService = {
     await bcClient.setHoursForDate(lineId, newDate, newTotalHours);
     await bcClient.setHoursForDate(lineId, oldDate, 0);
 
+    // Another week or person loaded meanwhile: BC has the move; there's no cache of it to update
+    if (seq !== this._loadSeq) return;
+
     this._currentTimesheetDetails = this._currentTimesheetDetails.filter(
       (d) => !(d.timeSheetLineNo === line.lineNo && d.date === oldDate)
     );
@@ -516,7 +546,7 @@ export const timeEntryService = {
     } else {
       this._currentTimesheetDetails.push({
         id: `temp_${lineId}_${newDate}`,
-        timeSheetNo: this._currentTimesheet.number,
+        timeSheetNo: sheet.number,
         timeSheetLineNo: line.lineNo,
         date: newDate,
         quantity: newTotalHours,
@@ -562,13 +592,19 @@ export const timeEntryService = {
     const { lineId, date } = parsed;
 
     // Find the line
+    const seq = this._loadSeq;
     const line = this._currentTimesheetLines.find((l) => l.id === lineId);
     if (!line) {
       throw new Error('Timesheet line not found.');
     }
+    this._checkLineEditable(line);
 
     // Set hours to 0 for this date
     await bcClient.setHoursForDate(lineId, date, 0);
+
+    // Another week or person loaded meanwhile: its caches can't say whether this line has
+    // hours on other days, so leave the (now possibly empty) line rather than risk deleting them
+    if (seq !== this._loadSeq) return true;
 
     // Update cache - remove the detail
     this._currentTimesheetDetails = this._currentTimesheetDetails.filter(
@@ -672,6 +708,9 @@ export const timeEntryService = {
       throw new TimesheetNotEditableError(status);
     }
 
+    const sheet = this._currentTimesheet;
+    const lines = this._currentTimesheetLines;
+    const details = this._currentTimesheetDetails;
     const newEntries: TimeEntry[] = [];
 
     // Calculate the day offset between weeks (in days)
@@ -684,21 +723,25 @@ export const timeEntryService = {
         continue;
       }
 
-      // Check if this project/task already exists in current week
-      let currentLine = this._currentTimesheetLines.find(
-        (l) => l.jobNo === prevLine.jobNo && l.jobTaskNo === prevLine.jobTaskNo
+      // Check if this project/task already exists in current week (on a line still open
+      // for changes: never add to approved or submitted time)
+      let currentLine = lines.find(
+        (l) =>
+          l.jobNo === prevLine.jobNo &&
+          l.jobTaskNo === prevLine.jobTaskNo &&
+          (l.status === 'Open' || l.status === 'Rejected')
       );
 
       if (!currentLine) {
         // Create new line
         currentLine = await bcClient.createTimeSheetLine({
-          timeSheetNo: this._currentTimesheet.number,
+          timeSheetNo: sheet.number,
           type: 'Job',
           jobNo: prevLine.jobNo,
           jobTaskNo: prevLine.jobTaskNo,
           description: prevLine.description,
         });
-        this._currentTimesheetLines.push(currentLine);
+        lines.push(currentLine);
       }
 
       // Copy hours for each day from previous week
@@ -713,7 +756,7 @@ export const timeEntryService = {
         const newDateStr = format(newDate, 'yyyy-MM-dd');
 
         // Check if hours already exist for this date
-        const existingDetail = this._currentTimesheetDetails.find(
+        const existingDetail = details.find(
           (d) => d.timeSheetLineNo === currentLine!.lineNo && d.date === newDateStr
         );
 
@@ -728,9 +771,9 @@ export const timeEntryService = {
         if (existingDetail) {
           existingDetail.quantity = prevDetail.quantity;
         } else {
-          this._currentTimesheetDetails.push({
+          details.push({
             id: `temp_${currentLine.id}_${newDateStr}`,
-            timeSheetNo: this._currentTimesheet.number,
+            timeSheetNo: sheet.number,
             timeSheetLineNo: currentLine.lineNo,
             date: newDateStr,
             quantity: prevDetail.quantity,
