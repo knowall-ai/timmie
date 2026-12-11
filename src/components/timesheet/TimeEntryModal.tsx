@@ -10,7 +10,11 @@ import { bcClient } from '@/services/bc/bcClient';
 import type { TimeEntry, SelectOption, Project } from '@/types';
 import { getCustomerKey, uniqueCustomerOptions } from '@/utils/customerKey';
 import { formatDate, formatDateForDisplay, getWeekDays } from '@/utils';
-import { bcErrorText, type SourceLinkCandidate } from '@/utils/projectSourceLinks';
+import {
+  bcErrorText,
+  linkFailureNotice,
+  type SourceLinkCandidate,
+} from '@/utils/projectSourceLinks';
 import { BC_EXTENSION_GITHUB_URL } from '@/utils/bcUrls';
 
 // BC Time Sheet Line Description field has a 100-character limit
@@ -396,7 +400,14 @@ export function TimeEntryModal({
             });
             toast.success(`Poppie will map ${link.label} to ${jobNo} from now on`);
           } catch (error) {
-            toast.error(`Entry saved, but the link wasn't: ${bcErrorText(error)}`);
+            const notice = linkFailureNotice(bcErrorText(error), jobNo, link.label);
+            if (notice.kind === 'warning') {
+              toast(notice.text, {
+                icon: <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-amber-400" />,
+              });
+            } else {
+              toast.error(notice.text);
+            }
           }
         }
       }

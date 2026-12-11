@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   bcErrorText,
+  linkFailureNotice,
   normaliseSourceLinkValue,
   sameSourceLink,
   sourceLinkCandidates,
@@ -194,5 +195,39 @@ describe('bcErrorText', () => {
   it('falls back for other errors', () => {
     expect(bcErrorText(new Error('BC API Error (403): Forbidden'))).toMatch(/permission/);
     expect(bcErrorText('nope', 'fallback')).toBe('fallback');
+  });
+});
+
+describe('linkFailureNotice', () => {
+  const label = 'GitHub repo contoso/app';
+
+  it('says it is already mapped when the project already has the link', () => {
+    const msg = 'The GitHub Repo "contoso/app" is already linked to project PR00010.';
+    expect(linkFailureNotice(msg, 'PR00010', label)).toEqual({
+      kind: 'warning',
+      text: 'Entry saved. Poppie already maps GitHub repo contoso/app to PR00010.',
+    });
+  });
+
+  it('matches project numbers with spaces, in any case', () => {
+    const msg = 'The GitHub Repo "contoso/app" is already linked to project int 017.';
+    expect(linkFailureNotice(msg, 'INT 017', label).text).toBe(
+      'Entry saved. Poppie already maps GitHub repo contoso/app to INT 017.'
+    );
+  });
+
+  it("still warns, with BC's words, if it names another project", () => {
+    const msg = 'The GitHub Repo "contoso/app" is already linked to project PR00020.';
+    expect(linkFailureNotice(msg, 'PR00010', label)).toEqual({
+      kind: 'warning',
+      text: `Entry saved. ${msg}`,
+    });
+  });
+
+  it('keeps any other failure as an error', () => {
+    expect(linkFailureNotice('Something went wrong.', 'PR00010', label)).toEqual({
+      kind: 'error',
+      text: "Entry saved, but the link wasn't: Something went wrong.",
+    });
   });
 });
