@@ -267,21 +267,22 @@ export function sourceLinkCandidates(
 
 /**
  * What to tell the user when "Always map this" couldn't save its link after the entry saved.
- * BC allows one project per source, so "already linked" is a warning, not a failure: the
- * entry is saved and Poppie keeps mapping the source to the project it's linked to.
+ * Business Central refuses a link the project already has, which isn't a failure: the entry
+ * is saved and Poppie already maps the source there, so it's a warning, not an error.
  */
 export function linkFailureNotice(
   message: string,
   jobNo: string,
   label: string
 ): { kind: 'warning' | 'error'; text: string } {
-  const linkedTo = /already linked to project (\S+?)\.?$/i.exec(message.trim())?.[1];
+  // Project numbers are Code[20], so they can hold spaces
+  const linkedTo = /already linked to project (.+?)\.?$/i.exec(message.trim())?.[1]?.trim();
   if (!linkedTo) return { kind: 'error', text: `Entry saved, but the link wasn't: ${message}` };
   return {
     kind: 'warning',
     text:
-      linkedTo === jobNo
+      linkedTo.toUpperCase() === jobNo.toUpperCase()
         ? `Entry saved. Poppie already maps ${label} to ${jobNo}.`
-        : `Entry saved. ${message} Change it on that project's page to map it here.`,
+        : `Entry saved. ${message}`,
   };
 }
