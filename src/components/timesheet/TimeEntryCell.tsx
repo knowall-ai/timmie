@@ -25,6 +25,11 @@ import { SeverityIcon } from '@/components/review';
 import { BillableTargetBadge } from '@/components/targets';
 import { TimeEntryDetailsPopover, describeEntry } from './TimeEntryDetails';
 
+/** Time on a submitted or approved line can't be changed, even on an editable timesheet. */
+function isLockedEntry(entry: TimeEntry): boolean {
+  return entry.lineStatus === 'Submitted' || entry.lineStatus === 'Approved';
+}
+
 const DRAG_MIME_TYPE = 'application/x-timmie-entry-id';
 
 /** How long the pointer rests on an entry before its details show, so sweeping across the
@@ -309,8 +314,8 @@ export function TimeEntryCell({
             key={entry.id}
             entry={entry}
             projects={projects}
-            readOnly={readOnly}
-            draggable={!readOnly && !!onMoveEntry}
+            readOnly={readOnly || isLockedEntry(entry)}
+            draggable={!readOnly && !isLockedEntry(entry) && !!onMoveEntry}
             reviewNotes={
               entry.bcTimeSheetLineNo !== undefined
                 ? reviewNotesByLine?.get(entry.bcTimeSheetLineNo)
