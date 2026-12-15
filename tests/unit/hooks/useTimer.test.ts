@@ -7,7 +7,9 @@ const bc = vi.hoisted(() => ({ environment: 'Sandbox', companyId: 'company-1' })
 
 vi.mock('react-hot-toast', () => ({ default: { error: toastError } }));
 vi.mock('@/services/bc/bcClient', () => ({ bcClient: bc }));
-vi.mock('@/services/auth', () => ({ useAuth: () => ({ account: { username: 'me@example.com' } }) }));
+vi.mock('@/services/auth', () => ({
+  useAuth: () => ({ account: { username: 'me@example.com' } }),
+}));
 vi.mock('@/hooks/useTimeEntriesStore', () => ({
   useTimeEntriesStore: (pick: (s: unknown) => unknown) => pick({ addEntry }),
 }));
