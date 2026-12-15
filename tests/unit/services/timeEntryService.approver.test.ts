@@ -220,4 +220,82 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
       expect(deleteTimeSheetLine).not.toHaveBeenCalled();
     });
   });
+
+  describe('copying the previous week', () => {
+    const mine = { id: 'ts-1', number: 'TS001', resourceNo: 'R001', openExists: true };
+    const lastWeek = { id: 'ts-0', number: 'TS000', resourceNo: 'R001', approvedExists: true };
+    const line = (id: string, lineNo: number, status: string) => ({
+      id,
+      lineNo,
+      type: 'Job',
+      jobNo: 'PR1',
+      jobTaskNo: '100',
+      status,
+    });
+    const hours = (lineNo: number, date: string) => ({
+      id: `d-${lineNo}-${date}`,
+      timeSheetLineNo: lineNo,
+      date,
+      quantity: 8,
+    });
+    const previousWeek = new Date('2026-09-28T00:00:00');
+    const copy = () => timeEntryService.copyFromPreviousWeek(previousWeek, week, 'me@example.com');
+
+    // This week's lines and hours, then last week's: 8 hours on Monday and Tuesday
+    const open = async (lines: unknown[], details: unknown[]) => {
+      getResourceByEmail.mockResolvedValue({ number: 'R001' });
+      getTimeSheets.mockResolvedValueOnce([mine]).mockResolvedValueOnce([lastWeek]);
+      getTimeSheetLines
+        .mockResolvedValueOnce(lines)
+        .mockResolvedValueOnce([line('old-1', 1, 'Approved')]);
+      getAllTimeSheetDetails
+        .mockResolvedValueOnce(details)
+        .mockResolvedValueOnce([hours(1, '2026-09-28'), hours(1, '2026-09-29')]);
+      createTimeSheetLine.mockResolvedValue(line('new-9', 9, 'Open'));
+      setHoursForDate.mockResolvedValue(undefined);
+      await timeEntryService.getEntries(week, week, 'me@example.com');
+    };
+
+    it("writes nothing when a teammate's timesheet is opened meanwhile", async () => {
+      await open([], []);
+      let finish: (v: unknown) => void = () => {};
+      getResourceByEmail.mockReturnValueOnce(new Promise((r) => (finish = r)));
+      const copying = copy();
+      timeEntryService.clearCurrent();
+      timeEntryService._setCurrent(
+        timeEntryService._loadSeq,
+        { id: 'ts-2', number: 'TS002', resourceNo: 'R002', openExists: true } as never,
+        [],
+        [],
+        new Map()
+      );
+      finish({ number: 'R001' });
+      await expect(copying).resolves.toEqual([]);
+      expect(createTimeSheetLine).not.toHaveBeenCalled();
+      expect(setHoursForDate).not.toHaveBeenCalled();
+    });
+
+    it("refuses to copy onto a teammate's timesheet", async () => {
+      getTimeSheets.mockResolvedValueOnce([{ ...mine, number: 'TS002', resourceNo: 'R002' }]);
+      await timeEntryService.getTeammateEntries(week, teammate);
+      getResourceByEmail.mockResolvedValue({ number: 'R001' });
+      await expect(copy()).rejects.toThrow('your own timesheet');
+      expect(createTimeSheetLine).not.toHaveBeenCalled();
+    });
+
+    it('adds only the days without approved time', async () => {
+      await open([line('ok-1', 1, 'Approved')], [hours(1, '2026-10-05')]);
+      const copied = await copy();
+      expect(createTimeSheetLine).toHaveBeenCalledTimes(1);
+      expect(setHoursForDate.mock.calls).toEqual([['new-9', '2026-10-06', 8]]);
+      expect(copied).toHaveLength(1);
+    });
+
+    it('adds no line when all of its time is approved already', async () => {
+      await open([line('ok-1', 1, 'Approved')], [hours(1, '2026-10-05'), hours(1, '2026-10-06')]);
+      await copy();
+      expect(createTimeSheetLine).not.toHaveBeenCalled();
+      expect(setHoursForDate).not.toHaveBeenCalled();
+    });
+  });
 });

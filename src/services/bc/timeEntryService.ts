@@ -680,10 +680,29 @@ export const timeEntryService = {
     currentWeekStart: Date,
     userId: string
   ): Promise<TimeEntry[]> {
+    // The timesheet on screen when the copy was asked for is the one to fill: another week or
+    // a teammate's may be opened while last week loads
+    const sheet = this._currentTimesheet;
+    if (!sheet) {
+      throw new Error('No current timesheet loaded.');
+    }
+    if (!isEditableTimesheet(sheet)) {
+      throw new TimesheetNotEditableError(bcClient.getTimesheetDisplayStatus(sheet));
+    }
+    const seq = this._loadSeq;
+    const lines = this._currentTimesheetLines;
+    const details = this._currentTimesheetDetails;
+    const projectsByNumber = this._currentProjectsByNumber;
+    const { environment, companyId } = bcClient;
+
     // Get the user's resource number
     const resource = await bcClient.getResourceByEmail(userId);
     if (!resource) {
       throw new Error('Could not find your resource record in Business Central.');
+    }
+    // It copies the user's own week, so only ever onto the user's own timesheet
+    if (sheet.resourceNo !== resource.number) {
+      throw new Error('You can only copy last week onto your own timesheet.');
     }
 
     // Get previous week's timesheet
@@ -700,18 +719,11 @@ export const timeEntryService = {
       bcClient.getAllTimeSheetDetails(previousTimesheet.number),
     ]);
 
-    if (!this._currentTimesheet) {
-      throw new Error('No current timesheet loaded.');
+    if (seq !== this._loadSeq) {
+      toast.error('Another timesheet was opened, so nothing was copied from previous week.');
+      return [];
     }
 
-    if (!this.isTimesheetEditable()) {
-      const status = bcClient.getTimesheetDisplayStatus(this._currentTimesheet);
-      throw new TimesheetNotEditableError(status);
-    }
-
-    const sheet = this._currentTimesheet;
-    const lines = this._currentTimesheetLines;
-    const details = this._currentTimesheetDetails;
     const newEntries: TimeEntry[] = [];
 
     // Calculate the day offset between weeks (in days)
@@ -724,14 +736,39 @@ export const timeEntryService = {
         continue;
       }
 
-      // Check if this project/task already exists in current week (on a line still open
-      // for changes: never add to approved or submitted time)
-      let currentLine = lines.find(
-        (l) =>
-          l.jobNo === prevLine.jobNo &&
-          l.jobTaskNo === prevLine.jobTaskNo &&
-          (l.status === 'Open' || l.status === 'Rejected')
+      // Hours for each day of the previous week, on the same day of this one, leaving out days
+      // this project/task already has time on: on any of its lines, approved ones included, or
+      // that time would be recorded twice
+      const matchingLines = lines.filter(
+        (l) => l.jobNo === prevLine.jobNo && l.jobTaskNo === prevLine.jobTaskNo
       );
+      const hoursToCopy = previousDetails
+        .filter((d) => d.timeSheetLineNo === prevLine.lineNo && d.quantity > 0)
+        .map((d) => ({
+          date: format(
+            new Date(new Date(d.date).getTime() + dayOffset * 24 * 60 * 60 * 1000),
+            'yyyy-MM-dd'
+          ),
+          quantity: d.quantity,
+        }))
+        .filter(
+          ({ date }) =>
+            !details.some(
+              (d) =>
+                d.date === date &&
+                d.quantity > 0 &&
+                matchingLines.some((l) => l.lineNo === d.timeSheetLineNo)
+            )
+        );
+
+      // Copy onto a line still open for changes: never add to approved or submitted time
+      let currentLine = matchingLines.find((l) => l.status === 'Open' || l.status === 'Rejected');
+
+      // Its time is all there already, on approved or submitted lines: no new line needed
+      if (!currentLine && matchingLines.length > 0 && hoursToCopy.length === 0) continue;
+
+      // The company was switched: what's copied so far stays, and nothing goes to the new one
+      if (bcClient.environment !== environment || bcClient.companyId !== companyId) break;
 
       if (!currentLine) {
         // Create new line
@@ -745,39 +782,26 @@ export const timeEntryService = {
         lines.push(currentLine);
       }
 
-      // Copy hours for each day from previous week
-      const lineDetails = previousDetails.filter((d) => d.timeSheetLineNo === prevLine.lineNo);
+      for (const { date: newDateStr, quantity } of hoursToCopy) {
+        if (bcClient.environment !== environment || bcClient.companyId !== companyId) break;
 
-      for (const prevDetail of lineDetails) {
-        if (prevDetail.quantity <= 0) continue;
-
-        // Calculate new date (same day of week in current week)
-        const prevDate = new Date(prevDetail.date);
-        const newDate = new Date(prevDate.getTime() + dayOffset * 24 * 60 * 60 * 1000);
-        const newDateStr = format(newDate, 'yyyy-MM-dd');
-
-        // Check if hours already exist for this date
         const existingDetail = details.find(
           (d) => d.timeSheetLineNo === currentLine!.lineNo && d.date === newDateStr
         );
 
-        if (existingDetail && existingDetail.quantity > 0) {
-          continue; // Skip - already have hours for this date
-        }
-
         // Set hours for the date
-        await bcClient.setHoursForDate(currentLine.id, newDateStr, prevDetail.quantity);
+        await bcClient.setHoursForDate(currentLine.id, newDateStr, quantity);
 
         // Update cache
         if (existingDetail) {
-          existingDetail.quantity = prevDetail.quantity;
+          existingDetail.quantity = quantity;
         } else {
           details.push({
             id: `temp_${currentLine.id}_${newDateStr}`,
             timeSheetNo: sheet.number,
             timeSheetLineNo: currentLine.lineNo,
             date: newDateStr,
-            quantity: prevDetail.quantity,
+            quantity,
           });
         }
 
@@ -787,9 +811,9 @@ export const timeEntryService = {
           taskId: currentLine.jobTaskNo || '',
           userId,
           date: newDateStr,
-          hours: prevDetail.quantity,
+          hours: quantity,
           notes: currentLine.description,
-          isBillable: isLineBillable(currentLine, this._currentProjectsByNumber),
+          isBillable: isLineBillable(currentLine, projectsByNumber),
           isRunning: false,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),

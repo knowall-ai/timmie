@@ -383,6 +383,8 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
     const { currentWeekStart } = get();
     const previousWeekStart = new Date(currentWeekStart);
     previousWeekStart.setDate(previousWeekStart.getDate() - 7);
+    // Another week or person opened while copying brings its own entries and loading state
+    const seq = weekFetchSeq;
 
     try {
       commit({ isLoading: true });
@@ -391,6 +393,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
         currentWeekStart,
         userId
       );
+      if (seq !== weekFetchSeq) return;
       commit((state) => ({
         entries: [...state.entries, ...newEntries],
         timesheetVersionStamp:
@@ -398,6 +401,7 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
         isLoading: false,
       }));
     } catch (error) {
+      if (seq !== weekFetchSeq) throw error;
       if (error instanceof TimesheetNotEditableError) {
         commit({ error: error.message, isLoading: false });
       } else {

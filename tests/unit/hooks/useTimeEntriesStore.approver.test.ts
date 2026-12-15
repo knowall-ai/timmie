@@ -7,6 +7,7 @@ const svc = vi.hoisted(() => ({
   getCurrentVersionStamp: vi.fn(() => '2026-10-05T10:00:00Z'),
   createEntry: vi.fn(),
   createEntryOnOwnTimesheet: vi.fn(),
+  copyFromPreviousWeek: vi.fn(),
   reopenTimesheet: vi.fn(),
   clearCurrent: vi.fn(),
 }));
@@ -74,6 +75,18 @@ describe('useTimeEntriesStore with a teammate timesheet', () => {
     expect(state.currentTimesheet?.number).toBe('TS002');
     expect(state.timesheetStatus).toBe('Approved');
     expect(state.viewedTeammate?.resourceNo).toBe('R002');
+  });
+
+  it("doesn't add a copied week to the teammate's entries when they're opened meanwhile", async () => {
+    let finish: (v: unknown[]) => void = () => {};
+    svc.copyFromPreviousWeek.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    const copying = useTimeEntriesStore.getState().copyPreviousWeek('me@example.com');
+    svc.getTeammateEntries.mockResolvedValue([{ id: 'theirs' }]);
+    svc.getCurrentTimesheet.mockReturnValue(theirSheet);
+    await useTimeEntriesStore.getState().fetchTeammateEntries(teammate);
+    finish([{ id: 'mine' }]);
+    await copying;
+    expect(useTimeEntriesStore.getState().entries).toEqual([{ id: 'theirs' }]);
   });
 
   it("drops the teammate's timesheet as soon as you switch back to your own", async () => {
