@@ -121,8 +121,8 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
   });
 
   it.each([
-    ['BC API Error (400): refused', 'refused'],
-    ['BC API Error (504): timed out', "didn't confirm"],
+    ['BC Custom API Error (400): refused', 'refused'],
+    ['BC Custom API Error (504): timed out', "didn't confirm"],
     ['Failed to fetch', "didn't confirm"],
   ])('says whether the time may have been saved after "%s"', async (failure, shown) => {
     getResourceByEmail.mockResolvedValue({ number: 'R001' });
@@ -317,7 +317,7 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
     });
 
     it('keeps the line when it changes just before the delete', async () => {
-      deleteTimeSheetLine.mockRejectedValue(new Error('BC API Error (412): changed'));
+      deleteTimeSheetLine.mockRejectedValue(new Error('BC Custom API Error (412): changed'));
       await expect(remove()).resolves.toEqual({ reload: true });
       expect(timeEntryService._currentTimesheetLines).toHaveLength(1);
     });

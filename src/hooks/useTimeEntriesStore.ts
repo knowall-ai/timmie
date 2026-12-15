@@ -199,7 +199,13 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
         });
       } else {
         const message = error instanceof Error ? error.message : 'Failed to fetch entries';
-        set({ error: message, isLoading: false, currentTimesheet: null, timesheetStatus: null });
+        set({
+          entries: [],
+          error: message,
+          isLoading: false,
+          currentTimesheet: null,
+          timesheetStatus: null,
+        });
       }
     }
   },

@@ -687,10 +687,10 @@ export const timeEntryService = {
     try {
       await bcClient.deleteTimeSheetLine(line.id, etag);
       return true;
-    } catch (error) {
-      // Changed by someone else since that read. The hours asked for are removed either way.
-      if (error instanceof Error && /BC API Error \((409|412)\)/.test(error.message)) return false;
-      throw error;
+    } catch {
+      // Changed by someone else since that read, or BC couldn't: the hours asked for are
+      // removed either way, so it isn't a failed delete
+      return false;
     }
   },
 

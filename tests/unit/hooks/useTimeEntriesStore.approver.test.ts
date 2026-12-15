@@ -133,6 +133,15 @@ describe('useTimeEntriesStore with a teammate timesheet', () => {
     expect(useTimeEntriesStore.getState().currentTimesheet).toBeNull();
   });
 
+  it("doesn't total last week's entries under a week that fails to load", async () => {
+    useTimeEntriesStore.setState({
+      entries: [{ ...newEntry, id: 'old', createdAt: '', updatedAt: '' }],
+    });
+    svc.getWeekEntries.mockRejectedValue(new Error('offline'));
+    await useTimeEntriesStore.getState().fetchWeekEntries('me@example.com', week);
+    expect(useTimeEntriesStore.getState().entries).toEqual([]);
+  });
+
   it("sends the timer's entry to your own timesheet while a teammate's is on screen", async () => {
     useTimeEntriesStore.setState({ viewedTeammate: teammate, currentTimesheet: theirSheet });
     svc.getCurrentTimesheet.mockReturnValue(theirSheet);
