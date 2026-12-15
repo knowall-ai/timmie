@@ -320,7 +320,9 @@ export const timeEntryService = {
     // could be someone else's timesheet in the new company
     const requireSameCompany = () => {
       if (bcClient.environment !== environment || bcClient.companyId !== companyId) {
-        throw new Error("The company was switched, so this time wasn't saved. Switch back first.");
+        throw new Error(
+          "The company was switched, so this time wasn't saved. Switch back and add it by hand."
+        );
       }
     };
     const resource = await bcClient.getResourceByEmail(userEmail);
