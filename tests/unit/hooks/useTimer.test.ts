@@ -7,7 +7,7 @@ const bc = vi.hoisted(() => ({ environment: 'Sandbox', companyId: 'company-1' })
 
 vi.mock('react-hot-toast', () => ({ default: { error: toastError } }));
 vi.mock('@/services/bc/bcClient', () => ({ bcClient: bc }));
-vi.mock('@/services/auth', () => ({ useAuth: () => ({ account: null }) }));
+vi.mock('@/services/auth', () => ({ useAuth: () => ({ account: { username: 'me@example.com' } }) }));
 vi.mock('@/hooks/useTimeEntriesStore', () => ({
   useTimeEntriesStore: (pick: (s: unknown) => unknown) => pick({ addEntry }),
 }));
@@ -45,6 +45,7 @@ describe('useTimer when stopping', () => {
     addEntry.mockResolvedValue({ id: 'x' });
     await stop();
     expect(addEntry.mock.calls[0][0]).toMatchObject({ hours: 1.5, notes: 'Design' });
+    expect(addEntry.mock.calls[0][1]).toEqual({ ownTimesheetEmail: 'me@example.com' });
     expect(useTimerStore.getState().isRunning).toBe(false);
     expect(toastError).not.toHaveBeenCalled();
   });

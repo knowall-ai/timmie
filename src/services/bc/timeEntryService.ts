@@ -833,9 +833,13 @@ export const timeEntryService = {
         }))
         .filter(({ date }) => !occupied.has(`${jobKey(prevLine)}|${date}`));
 
-      // Copy onto a line still open for changes: never add to approved or submitted time
+      // Copy onto a line still open for changes, with the same notes: never add to approved or
+      // submitted time, or put the hours under different notes
       let currentLine = matchingLines.find(
-        (l) => (l.status === 'Open' || l.status === 'Rejected') && !usedLineIds.has(l.id)
+        (l) =>
+          (l.status === 'Open' || l.status === 'Rejected') &&
+          (l.description || '') === (prevLine.description || '') &&
+          !usedLineIds.has(l.id)
       );
 
       // Its time is all there already: no new line needed

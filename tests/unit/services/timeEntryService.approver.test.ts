@@ -440,6 +440,16 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
       expect(copied.map((e) => e.hours)).toEqual([2, 3]);
     });
 
+    it.each([
+      ['reuses an open line with the same notes', undefined, 'open-1', 0],
+      ['leaves an open line with other notes alone', 'Support', 'new-9', 1],
+    ])('%s', async (_name, description, target, created) => {
+      await open([{ ...line('open-1', 1, 'Open'), description }], [hours(1, '2026-10-05')]);
+      await copy();
+      expect(createTimeSheetLine).toHaveBeenCalledTimes(created);
+      expect(setHoursForDate.mock.calls).toEqual([[target, '2026-10-06', 8]]);
+    });
+
     it('adds no line when all of its time is approved already', async () => {
       await open([line('ok-1', 1, 'Approved')], [hours(1, '2026-10-05'), hours(1, '2026-10-06')]);
       await copy();
