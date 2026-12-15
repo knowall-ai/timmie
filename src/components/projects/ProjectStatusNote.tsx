@@ -27,7 +27,7 @@ const byline = (note: BCProjectNote) => {
 /**
  * The project's status: its latest Note in Business Central (the Notes factbox on the
  * Project card), with who wrote it and when, a way to post a new one, and the earlier
- * notes a click away. Your own notes can be corrected (Timmie BC Extension 1.28+). Nothing on Timmie BC Extensions before 1.25, which can't read notes.
+ * notes a click away. Your own notes can be corrected (Timmie BC Extension 1.30+). Nothing on Timmie BC Extensions before 1.25, which can't read notes.
  */
 export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
   const companyVersion = useCompanyStore((state) => state.companyVersion);
