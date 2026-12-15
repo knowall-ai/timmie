@@ -156,7 +156,8 @@ function ProjectNotes({ jobNo }: { jobNo: string }) {
         onSaved={(note) => {
           if (note?.id) {
             setNotes((current) =>
-              editingNote
+              // A read may have brought the new note already
+              editingNote || current?.some((n) => n.id === note.id)
                 ? current?.map((n) => (n.id === note.id ? note : n))
                 : [note, ...(current ?? [])]
             );

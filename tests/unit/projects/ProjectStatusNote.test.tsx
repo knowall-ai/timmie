@@ -173,6 +173,27 @@ describe('ProjectStatusNote', () => {
     expect(screen.getByRole('button', { name: 'Earlier notes (1)' })).toBeInTheDocument();
   });
 
+  it('shows a new note once when a read brings it before its own reply', async () => {
+    const posted = note(2, 'Live on Friday', '2026-10-15T16:00:00Z');
+    let finishRead: (value: BCProjectNote[]) => void = () => {};
+    let finishPost: (value: BCProjectNote) => void = () => {};
+    getProjectNotes
+      .mockResolvedValueOnce([mine('Old text')])
+      .mockReturnValueOnce(new Promise<BCProjectNote[]>((resolve) => (finishRead = resolve)));
+    updateProjectNote.mockResolvedValueOnce(undefined);
+    addProjectNote.mockReturnValue(new Promise<BCProjectNote>((resolve) => (finishPost = resolve)));
+    render(<ProjectStatusNote jobNo="PR00060" />);
+    await correct('New text');
+    fireEvent.click(screen.getByRole('button', { name: 'Update status' }));
+    fireEvent.change(screen.getByLabelText(/Where things stand/), {
+      target: { value: 'Live on Friday' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await act(async () => finishRead([posted, mine('New text')]));
+    await act(async () => finishPost(posted));
+    expect(screen.getByRole('button', { name: 'Earlier notes (1)' })).toBeInTheDocument();
+  });
+
   it("ignores a Retry's reply once the project has changed", async () => {
     let finishRetry: (value: BCProjectNote[]) => void = () => {};
     getProjectNotes
