@@ -65,6 +65,17 @@ describe('useTimer when stopping', () => {
     expect(toastError.mock.calls[0][0]).toContain('1.5 hours on Demo');
   });
 
+  it("doesn't restart the timer when another was started and stopped meanwhile", async () => {
+    addEntry.mockImplementation(async () => {
+      useTimerStore.getState().startTimer('PR1', '100');
+      useTimerStore.getState().stopTimer();
+      throw new Error('refused');
+    });
+    await stop();
+    expect(useTimerStore.getState().isRunning).toBe(false);
+    expect(toastError.mock.calls[0][0]).toContain('1.5 hours on Demo');
+  });
+
   it("doesn't carry the timer into another company, but says what wasn't saved", async () => {
     addEntry.mockImplementation(async () => {
       bc.companyId = 'company-2';

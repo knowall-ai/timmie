@@ -64,6 +64,11 @@ export function useTimer(userId: string) {
 
     // Create time entry from timer
     const hours = Number(secondsToHours(elapsedSeconds).toFixed(2));
+    // Whether another timer is started while this saves, even one stopped again since
+    let startedAnother = false;
+    const unsubscribe = useTimerStore.subscribe((state) => {
+      if (state.isRunning) startedAnother = true;
+    });
     try {
       return await addEntry(
         {
@@ -89,7 +94,7 @@ export function useTimer(userId: string) {
       }
       // Keep the time, unless another timer has started or the company was switched (the
       // project belongs to the old one): then say how much there is to add by hand
-      if (!useTimerStore.getState().isRunning && activeCompanyKey() === company) {
+      if (!startedAnother && activeCompanyKey() === company) {
         timer.resumeTimer(stopped);
         toast.error(`${reason} Your timer is still running, so no time is lost.`);
       } else {
@@ -98,6 +103,8 @@ export function useTimer(userId: string) {
         });
       }
       return null;
+    } finally {
+      unsubscribe();
     }
   }, [timer, addEntry, projects, userId, userEmail]);
 
