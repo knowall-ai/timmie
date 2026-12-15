@@ -64,16 +64,15 @@ function ProjectNotes({ jobNo }: { jobNo: string }) {
   }, [load]);
 
   // An older extension, or still loading: show nothing rather than an empty box
-  if (!notes) {
-    return loadError ? (
-      <p className="mt-3 text-sm text-gray-500">
-        Couldn&apos;t load the project&apos;s status.{' '}
-        <button type="button" onClick={() => void load()} className="text-timmie-400 underline">
-          Retry
-        </button>
-      </p>
-    ) : null;
-  }
+  const retry = loadError ? (
+    <p className="mt-3 text-sm text-gray-500">
+      Couldn&apos;t load the project&apos;s {notes ? 'latest status' : 'status'}.{' '}
+      <button type="button" onClick={() => void load()} className="text-timmie-400 underline">
+        Retry
+      </button>
+    </p>
+  ) : null;
+  if (!notes) return retry;
 
   const [latest, ...earlier] = notes;
 
@@ -142,12 +141,17 @@ function ProjectNotes({ jobNo }: { jobNo: string }) {
         </button>
       )}
 
+      {/* Saved, but reading the notes back failed: those above are from before */}
+      {retry}
+
       <NoteModal
         isOpen={isEditing}
         jobNo={jobNo}
         editing={editingNote}
         onClose={() => setIsEditing(false)}
         onSaved={(note) => {
+          // A read started before this save may not have it
+          latestLoad.current++;
           // An empty reply carries no note to show: read them back instead
           if (!note?.id) void load();
           else if (editingNote)

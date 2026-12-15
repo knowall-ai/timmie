@@ -130,6 +130,43 @@ describe('ProjectStatusNote', () => {
     expect(screen.getByRole('button', { name: 'Earlier notes (1)' })).toBeInTheDocument();
   });
 
+  const correct = async (text: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit this note' }));
+    fireEvent.change(screen.getByLabelText(/Correct your note/), { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Edit status note' })).not.toBeInTheDocument()
+    );
+  };
+  const mine = (text: string) => ({ ...note(1, text, '2026-10-01T09:00:00Z'), isMine: true });
+
+  it('offers a Retry when the notes cannot be read back after a save', async () => {
+    getProjectNotes
+      .mockResolvedValueOnce([mine('Old text')])
+      .mockRejectedValueOnce(new Error('BC API Error (500)'))
+      .mockResolvedValueOnce([mine('New text')]);
+    updateProjectNote.mockResolvedValue(undefined);
+    render(<ProjectStatusNote jobNo="PR00060" />);
+    await correct('New text');
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('New text')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('ignores a read started before a later save', async () => {
+    let finishRead: (value: BCProjectNote[]) => void = () => {};
+    getProjectNotes
+      .mockResolvedValueOnce([mine('Old text')])
+      .mockReturnValueOnce(new Promise<BCProjectNote[]>((resolve) => (finishRead = resolve)));
+    updateProjectNote.mockResolvedValueOnce(undefined).mockResolvedValueOnce(mine('Second fix'));
+    render(<ProjectStatusNote jobNo="PR00060" />);
+    await correct('First fix');
+    await correct('Second fix');
+    await act(async () => finishRead([mine('First fix')]));
+    expect(screen.getByText('Second fix')).toBeInTheDocument();
+    expect(screen.queryByText('First fix')).not.toBeInTheDocument();
+  });
+
   it("ignores a Retry's reply once the project has changed", async () => {
     let finishRetry: (value: BCProjectNote[]) => void = () => {};
     getProjectNotes
