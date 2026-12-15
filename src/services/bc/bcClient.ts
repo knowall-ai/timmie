@@ -1,4 +1,5 @@
 import { migrateLegacyStorageKey } from '@/utils/legacyStorage';
+import { requireProjectNoteText } from '@/utils/projectNotes';
 import { getBCAccessToken } from '../auth';
 import { isReauthRequiredError } from '../auth/reauthErrors';
 import { ExtensionNotInstalledError } from './timeEntryService';
@@ -1758,7 +1759,7 @@ class BusinessCentralClient {
   async addProjectNote(jobNo: string, note: string): Promise<BCProjectNote> {
     return this.customApiFetch<BCProjectNote>('/projectNotes', {
       method: 'POST',
-      body: JSON.stringify({ jobNo, note }),
+      body: JSON.stringify({ jobNo, note: requireProjectNoteText(note) }),
     });
   }
 
@@ -1770,7 +1771,7 @@ class BusinessCentralClient {
       method: 'PATCH',
       // Notes are read per request, so they carry no ETag
       headers: { 'If-Match': '*' },
-      body: JSON.stringify({ note }),
+      body: JSON.stringify({ note: requireProjectNoteText(note) }),
     });
   }
 

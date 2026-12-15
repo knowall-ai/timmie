@@ -20,6 +20,9 @@ https://github.com/knowall-ai/timmie-bc-extension in every environment Timmie us
 
 | Day notes on the Plan (e.g. "Company Off-Site", "No project work" days) and the `canEditPlan` flag on the `projects` and `resources` APIs
 | Timmie BC Extension 1.22.0.0+ (the `dayNotes` API). With older versions the Plan shows no notes and no day header popover.
+
+| Correcting your own project status notes (the pencil), with `isMine` and `PATCH projectNotes({id})`
+| Timmie BC Extension 1.30.0.0+. With older versions notes can be read and added, but there's no pencil.
 |===
 
 == Azure Resource Setup

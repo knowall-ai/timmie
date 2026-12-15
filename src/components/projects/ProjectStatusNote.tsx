@@ -11,11 +11,9 @@ import { Button, Modal } from '@/components/ui';
 import { bcClient } from '@/services/bc';
 import { useCompanyStore } from '@/hooks';
 import { cn, explainBcError } from '@/utils';
+import { MAX_PROJECT_NOTE_LENGTH } from '@/utils/projectNotes';
 import { bcErrorText } from '@/utils/projectSourceLinks';
 import type { BCProjectNote } from '@/types';
-
-// Notes are free text in Business Central; the API keeps up to this many characters
-const MAX_NOTE_LENGTH = 2048;
 
 // Who wrote it and when; just who, if Business Central sent no usable date
 const byline = (note: BCProjectNote) => {
@@ -31,6 +29,12 @@ const byline = (note: BCProjectNote) => {
  */
 export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
   const companyVersion = useCompanyStore((state) => state.companyVersion);
+  // A fresh start for each project and company: a save finishing after a switch updates the
+  // one it was made in, not the notes or editor now showing
+  return <ProjectNotes key={`${companyVersion}:${jobNo}`} jobNo={jobNo} />;
+}
+
+function ProjectNotes({ jobNo }: { jobNo: string }) {
   // Undefined while loading, or when the extension can't read notes
   const [notes, setNotes] = useState<BCProjectNote[] | undefined>();
   const [loadError, setLoadError] = useState(false);
@@ -39,8 +43,7 @@ export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
   const [editingNote, setEditingNote] = useState<BCProjectNote | undefined>();
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
-  // The latest load, first or a Retry: an earlier one finishing late (say for the project
-  // or company before) changes nothing
+  // The latest load, first or a Retry: an earlier one finishing late changes nothing
   const latestLoad = useRef(0);
   const load = useCallback(async () => {
     const thisLoad = ++latestLoad.current;
@@ -54,15 +57,11 @@ export function ProjectStatusNote({ jobNo }: { jobNo: string }) {
   }, [jobNo]);
 
   useEffect(() => {
-    setNotes(undefined);
-    // An editor left open for the previous project would save to its note
-    setIsEditing(false);
-    setEditingNote(undefined);
     void load();
     return () => {
       latestLoad.current++;
     };
-  }, [load, companyVersion]);
+  }, [load]);
 
   // An older extension, or still loading: show nothing rather than an empty box
   if (!notes) {
@@ -292,7 +291,7 @@ function NoteModal({
           id="project-status-note"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          maxLength={MAX_NOTE_LENGTH}
+          maxLength={MAX_PROJECT_NOTE_LENGTH}
           rows={4}
           autoFocus
           className="border-dark-600 bg-dark-700 focus:border-timmie-500 focus:ring-timmie-500 w-full rounded-lg border px-3 py-2 text-sm text-white placeholder-gray-500 focus:ring-1 focus:outline-none"

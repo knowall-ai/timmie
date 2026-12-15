@@ -147,6 +147,30 @@ describe('ProjectStatusNote', () => {
     expect(screen.getByText('Other project note')).toBeInTheDocument();
   });
 
+  it('leaves the next project alone when a save finishes after the switch', async () => {
+    getProjectNotes
+      .mockResolvedValueOnce([note(1, 'Design signed off', '2026-10-01T09:00:00Z')])
+      .mockResolvedValueOnce([note(9, 'Other project note', '2026-10-15T16:00:00Z')]);
+    let finish: (value: BCProjectNote) => void = () => {};
+    addProjectNote.mockReturnValue(new Promise<BCProjectNote>((resolve) => (finish = resolve)));
+    const { rerender } = render(<ProjectStatusNote jobNo="PR00060" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Update status' }));
+    fireEvent.change(screen.getByLabelText(/Where things stand/), {
+      target: { value: 'Live on Friday' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+
+    rerender(<ProjectStatusNote jobNo="PR00070" />);
+    expect(await screen.findByText('Other project note')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Update status' }));
+
+    await act(async () => finish(note(2, 'Live on Friday', '2026-10-15T16:00:00Z')));
+    expect(screen.queryByText('Live on Friday')).not.toBeInTheDocument();
+    expect(screen.getByText('Other project note')).toBeInTheDocument();
+    // The editor opened for this project stays open
+    expect(screen.getByRole('dialog', { name: 'Update project status' })).toBeInTheDocument();
+  });
+
   it('offers to add one when there are none, and shows nothing on an older extension', async () => {
     getProjectNotes.mockResolvedValue([]);
     const { unmount } = render(<ProjectStatusNote jobNo="PR00060" />);
