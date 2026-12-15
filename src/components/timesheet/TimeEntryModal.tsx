@@ -10,7 +10,11 @@ import { bcClient } from '@/services/bc/bcClient';
 import type { TimeEntry, SelectOption, Project } from '@/types';
 import { getCustomerKey, uniqueCustomerOptions } from '@/utils/customerKey';
 import { formatDate, formatDateForDisplay, getWeekDays } from '@/utils';
-import { bcErrorText, type SourceLinkCandidate } from '@/utils/projectSourceLinks';
+import {
+  bcErrorText,
+  linkFailureNotice,
+  type SourceLinkCandidate,
+} from '@/utils/projectSourceLinks';
 import { BC_EXTENSION_GITHUB_URL } from '@/utils/bcUrls';
 
 // BC Time Sheet Line Description field has a 100-character limit
@@ -186,12 +190,16 @@ export function TimeEntryModal({
       setNotes(entry.notes || '');
     } else if (prefill) {
       // New entry from a suggestion - match its job/task codes to the loaded projects
-      const project = prefill.projectCode
+      const suggested = prefill.projectCode
         ? projects.find((p) => p.code === prefill.projectCode)
         : undefined;
+      // The project dropdown lists active projects only. Pre-filling an inactive one would
+      // show the first project in the list while saving to the hidden inactive one, which
+      // BC rejects; keep its customer and leave the project for the user to choose
+      const project = suggested?.status === 'active' ? suggested : undefined;
       // No project on the suggestion: leave the customer for the user to pick, rather than
       // defaulting to the first one (which would book the time to an unrelated customer)
-      setCustomerId(project ? findMatchingCustomerOption(project) : '');
+      setCustomerId(suggested ? findMatchingCustomerOption(suggested) : '');
       setProjectId(project?.id || '');
       const task = project?.tasks.find((t) => t.code === prefill.taskCode);
       setTaskId(task?.id || '');
@@ -392,7 +400,14 @@ export function TimeEntryModal({
             });
             toast.success(`Poppie will map ${link.label} to ${jobNo} from now on`);
           } catch (error) {
-            toast.error(`Entry saved, but the link wasn't: ${bcErrorText(error)}`);
+            const notice = linkFailureNotice(bcErrorText(error), jobNo, link.label);
+            if (notice.kind === 'warning') {
+              toast(notice.text, {
+                icon: <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-amber-400" />,
+              });
+            } else {
+              toast.error(notice.text);
+            }
           }
         }
       }
