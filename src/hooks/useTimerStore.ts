@@ -10,6 +10,8 @@ migrateLegacyStorageKey('thyme-timer-storage', TIMER_STORAGE_KEY);
 interface TimerStore extends TimerState {
   startTimer: (projectId: string, taskId: string, notes?: string) => void;
   stopTimer: () => { projectId?: string; taskId?: string; notes?: string; elapsedSeconds: number };
+  /** Carry on with a timer whose time couldn't be saved, from the time it had */
+  resumeTimer: (timer: ReturnType<TimerStore['stopTimer']>) => void;
   updateNotes: (notes: string) => void;
   tick: () => void;
   reset: () => void;
@@ -55,6 +57,17 @@ export const useTimerStore = create<TimerStore>()(
         });
 
         return result;
+      },
+
+      resumeTimer: ({ projectId, taskId, notes, elapsedSeconds }) => {
+        set({
+          isRunning: true,
+          projectId,
+          taskId,
+          notes,
+          startTime: new Date(Date.now() - elapsedSeconds * 1000).toISOString(),
+          elapsedSeconds,
+        });
       },
 
       updateNotes: (notes: string) => {

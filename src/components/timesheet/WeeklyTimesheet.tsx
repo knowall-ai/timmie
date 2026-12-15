@@ -64,6 +64,7 @@ export function WeeklyTimesheet() {
     entries,
     currentWeekStart,
     isLoading,
+    error: entriesError,
     currentTimesheet,
     timesheetStatus,
     noTimesheetExists,
@@ -635,6 +636,30 @@ Thank you!`)}`}
             </div>
           )}
         </div>
+
+        {/* The week couldn't be read: don't let it pass for an empty one */}
+        {entriesError && !currentTimesheet && !isLoading && !extensionNotInstalled && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3"
+          >
+            <span className="text-dark-200 text-sm">
+              This timesheet couldn&apos;t be loaded from Business Central.
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                selectedTeammate
+                  ? fetchTeammateEntries(selectedTeammate, currentWeekStart)
+                  : fetchWeekEntries(userEmail, currentWeekStart)
+              }
+            >
+              <ArrowPathIcon className="h-4 w-4 sm:mr-2" />
+              Try again
+            </Button>
+          </div>
+        )}
 
         {/* Timesheet Status Bar */}
         {currentTimesheet && timesheetStatus && (!isViewingTeammate || canActForTeammate) && (

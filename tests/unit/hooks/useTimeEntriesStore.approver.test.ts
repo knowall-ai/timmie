@@ -7,6 +7,8 @@ const svc = vi.hoisted(() => ({
   getCurrentVersionStamp: vi.fn(() => '2026-10-05T10:00:00Z'),
   createEntry: vi.fn(),
   createEntryOnOwnTimesheet: vi.fn(),
+  moveEntryDate: vi.fn(),
+  getCachedEntries: vi.fn(),
   copyFromPreviousWeek: vi.fn(),
   reopenTimesheet: vi.fn(),
   clearCurrent: vi.fn(),
@@ -200,18 +202,57 @@ describe('useTimeEntriesStore with a teammate timesheet', () => {
 });
 
 describe('useTimeEntriesStore when a week loads while an entry is saved', () => {
-  it("doesn't put the entry in the list of the week loaded meanwhile", async () => {
-    vi.clearAllMocks();
+  const nextWeek = new Date('2026-10-12T00:00:00');
+  const saved = { ...newEntry, id: 'line_2026-10-07' };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
     useTimeEntriesStore.getState().clearEntries();
-    useTimeEntriesStore.setState({ currentTimesheet: mySheet });
+    useTimeEntriesStore.setState({ currentWeekStart: week, currentTimesheet: mySheet });
+    svc.getCurrentTimesheet.mockReturnValue(mySheet);
+  });
+
+  it("doesn't put the entry in the list of the week loaded meanwhile", async () => {
     let finish: (v: unknown) => void = () => {};
     svc.createEntry.mockReturnValue(new Promise((r) => (finish = r)));
     const adding = useTimeEntriesStore.getState().addEntry(newEntry);
     svc.getWeekEntries.mockResolvedValue([]);
-    svc.getCurrentTimesheet.mockReturnValue(mySheet);
-    await useTimeEntriesStore.getState().fetchWeekEntries('me@example.com', week);
-    finish({ ...newEntry, id: 'line_2026-10-07' });
+    await useTimeEntriesStore.getState().fetchWeekEntries('me@example.com', nextWeek);
+    finish(saved);
     await adding;
     expect(useTimeEntriesStore.getState().entries).toEqual([]);
+    expect(svc.getWeekEntries).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads the week when you come back to it before the entry is saved', async () => {
+    let finish: (v: unknown) => void = () => {};
+    svc.createEntry.mockReturnValue(new Promise((r) => (finish = r)));
+    const adding = useTimeEntriesStore.getState().addEntry(newEntry);
+    svc.getWeekEntries.mockResolvedValueOnce([]).mockResolvedValueOnce([saved]);
+    await useTimeEntriesStore.getState().fetchWeekEntries('me@example.com', week);
+    finish(saved);
+    await adding;
+    expect(useTimeEntriesStore.getState().entries).toEqual([saved]);
+  });
+
+  it("doesn't relabel another person's entries when a move finishes late", async () => {
+    let finish: (v?: unknown) => void = () => {};
+    svc.moveEntryDate.mockReturnValue(new Promise((r) => (finish = r)));
+    const moving = useTimeEntriesStore.getState().moveEntryDate('line_2026-10-07', '2026-10-08');
+    svc.getTeammateEntries.mockResolvedValue([{ id: 'theirs' }]);
+    await useTimeEntriesStore.getState().fetchTeammateEntries(teammate, week);
+    finish();
+    await moving;
+    expect(svc.getCachedEntries).not.toHaveBeenCalled();
+    expect(useTimeEntriesStore.getState().entries).toEqual([{ id: 'theirs' }]);
+  });
+
+  it("reports a teammate's week that fails to load, rather than show it as empty", async () => {
+    svc.getTeammateEntries.mockRejectedValue(new Error('offline'));
+    await useTimeEntriesStore.getState().fetchTeammateEntries(teammate, week);
+    const state = useTimeEntriesStore.getState();
+    expect(state.error).toBe('offline');
+    expect(state.currentTimesheet).toBeNull();
+    expect(state.isLoading).toBe(false);
   });
 });

@@ -164,6 +164,16 @@ function bcDataToTimeEntries(
   return entries;
 }
 
+/**
+ * Remove matching items from the array itself. A save still in flight holds on to the cache it
+ * started with, so swapping in a new array would lose what it adds.
+ */
+function removeInPlace<T>(items: T[], matches: (item: T) => boolean): void {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (matches(items[i])) items.splice(i, 1);
+  }
+}
+
 export const timeEntryService = {
   /**
    * Current timesheet for the active week (cached per fetch).
@@ -552,8 +562,9 @@ export const timeEntryService = {
     // Another week or person loaded meanwhile: BC has the move; there's no cache of it to update
     if (seq !== this._loadSeq) return;
 
-    this._currentTimesheetDetails = this._currentTimesheetDetails.filter(
-      (d) => !(d.timeSheetLineNo === line.lineNo && d.date === oldDate)
+    removeInPlace(
+      this._currentTimesheetDetails,
+      (d) => d.timeSheetLineNo === line.lineNo && d.date === oldDate
     );
     if (existingNewDateDetail) {
       existingNewDateDetail.quantity = newTotalHours;
@@ -621,8 +632,9 @@ export const timeEntryService = {
     if (seq !== this._loadSeq) return true;
 
     // Update cache - remove the detail
-    this._currentTimesheetDetails = this._currentTimesheetDetails.filter(
-      (d) => !(d.timeSheetLineNo === line.lineNo && d.date === date)
+    removeInPlace(
+      this._currentTimesheetDetails,
+      (d) => d.timeSheetLineNo === line.lineNo && d.date === date
     );
 
     // Check if any other hours exist for this line
@@ -631,13 +643,43 @@ export const timeEntryService = {
     );
 
     if (otherDetails.length === 0) {
-      // Delete the line too
-      // Use '*' to force delete since setHoursForDate() above changed the ETag
-      await bcClient.deleteTimeSheetLine(line.id, '*');
-      this._currentTimesheetLines = this._currentTimesheetLines.filter((l) => l.id !== line.id);
+      const lines = this._currentTimesheetLines;
+      if (await this._deleteLineIfEmpty(line)) removeInPlace(lines, (l) => l.id === line.id);
     }
 
     return true;
+  },
+
+  /**
+   * Delete a line whose last hours were just removed here, if BC agrees it's empty: its owner
+   * and approver can both edit it, so the other may have added time since it was loaded.
+   * Returns whether it was deleted. An empty line left behind is harmless; lost hours aren't.
+   */
+  async _deleteLineIfEmpty(line: BCTimeSheetLine): Promise<boolean> {
+    const { environment, companyId } = bcClient;
+    let etag: string | undefined;
+    try {
+      // The line first, then its hours: a change after this read makes its ETag out of date
+      const freshLines = await bcClient.getTimeSheetLines(line.timeSheetNo);
+      etag = freshLines.find((l) => l.id === line.id)?.['@odata.etag'];
+      const freshDetails = await bcClient.getAllTimeSheetDetails(line.timeSheetNo);
+      if (freshDetails.some((d) => d.timeSheetLineNo === line.lineNo && d.quantity > 0)) {
+        return false;
+      }
+    } catch {
+      return false; // can't tell, so leave it
+    }
+    if (!etag || bcClient.environment !== environment || bcClient.companyId !== companyId) {
+      return false;
+    }
+    try {
+      await bcClient.deleteTimeSheetLine(line.id, etag);
+      return true;
+    } catch (error) {
+      // Changed by someone else since that read. The hours asked for are removed either way.
+      if (error instanceof Error && /BC API Error \((409|412)\)/.test(error.message)) return false;
+      throw error;
+    }
   },
 
   /**
@@ -744,6 +786,19 @@ export const timeEntryService = {
       (currentWeekStart.getTime() - previousWeekStart.getTime()) / (1000 * 60 * 60 * 24)
     );
 
+    // Days each project/task has time on before anything is copied. Fixed now, so that two of
+    // last week's lines for the same project/task and day are both copied.
+    const jobKey = (l: BCTimeSheetLine) => JSON.stringify([l.jobNo, l.jobTaskNo]);
+    const keyByLineNo = new Map(lines.map((l) => [l.lineNo, jobKey(l)]));
+    const occupied = new Set(
+      details
+        .filter((d) => d.quantity > 0)
+        .map((d) => `${keyByLineNo.get(d.timeSheetLineNo)}|${d.date}`)
+    );
+    // Lines already copied onto: each of last week's lines gets its own, so neither its hours
+    // nor its notes overwrite another's
+    const usedLineIds = new Set<string>();
+
     for (const prevLine of previousLines) {
       if (prevLine.type !== 'Job' || !prevLine.jobNo || !prevLine.jobTaskNo) {
         continue;
@@ -764,21 +819,15 @@ export const timeEntryService = {
           ),
           quantity: d.quantity,
         }))
-        .filter(
-          ({ date }) =>
-            !details.some(
-              (d) =>
-                d.date === date &&
-                d.quantity > 0 &&
-                matchingLines.some((l) => l.lineNo === d.timeSheetLineNo)
-            )
-        );
+        .filter(({ date }) => !occupied.has(`${jobKey(prevLine)}|${date}`));
 
       // Copy onto a line still open for changes: never add to approved or submitted time
-      let currentLine = matchingLines.find((l) => l.status === 'Open' || l.status === 'Rejected');
+      let currentLine = matchingLines.find(
+        (l) => (l.status === 'Open' || l.status === 'Rejected') && !usedLineIds.has(l.id)
+      );
 
-      // Its time is all there already, on approved or submitted lines: no new line needed
-      if (!currentLine && matchingLines.length > 0 && hoursToCopy.length === 0) continue;
+      // Its time is all there already: no new line needed
+      if (matchingLines.length > 0 && hoursToCopy.length === 0) continue;
 
       // The company was switched: what's copied so far stays, and nothing goes to the new one
       if (bcClient.environment !== environment || bcClient.companyId !== companyId) break;
@@ -794,6 +843,7 @@ export const timeEntryService = {
         });
         lines.push(currentLine);
       }
+      usedLineIds.add(currentLine.id);
 
       for (const { date: newDateStr, quantity } of hoursToCopy) {
         if (bcClient.environment !== environment || bcClient.companyId !== companyId) break;
@@ -887,15 +937,9 @@ export const timeEntryService = {
 
       return bcDataToTimeEntries(lines, details, timesheet, teammate.id, projectsByNumber);
     } catch (error) {
-      // A missing timesheet is actionable - the caller can offer to create one - so
-      // it travels up rather than being flattened into an empty week like the rest.
-      // Nothing of theirs was made current (cleared at the start)
-      if (error instanceof NoTimesheetError) {
-        throw error;
-      }
-      // Log error for debugging but don't expose to user
-      // This can fail for various reasons: no resource, network issues
-      if (process.env.NODE_ENV === 'development') {
+      // Nothing of theirs was made current (cleared at the start). Every failure travels up: a
+      // missing timesheet can be created, and any other mustn't look like an empty week
+      if (!(error instanceof NoTimesheetError) && process.env.NODE_ENV === 'development') {
         console.error('Failed to get teammate entries:', {
           weekStart,
           teammateId: teammate.id,
@@ -903,7 +947,7 @@ export const timeEntryService = {
           error,
         });
       }
-      return [];
+      throw error;
     }
   },
 };

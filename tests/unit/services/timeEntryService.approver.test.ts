@@ -63,7 +63,7 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
     getTimeSheets.mockResolvedValue([{ id: 'ts-2', number: 'TS002', openExists: true }]);
     await timeEntryService.getTeammateEntries(week, teammate);
     getTimeSheets.mockRejectedValue(new Error('offline'));
-    await timeEntryService.getTeammateEntries(week, teammate);
+    await expect(timeEntryService.getTeammateEntries(week, teammate)).rejects.toThrow('offline');
     expect(timeEntryService.getCurrentTimesheet()).toBeNull();
   });
 
@@ -248,6 +248,78 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
     });
   });
 
+  describe('removing the last hours on a line', () => {
+    const line = {
+      id: 'line-1',
+      timeSheetNo: 'TS002',
+      lineNo: 1,
+      type: 'Job',
+      jobNo: 'PR1',
+      jobTaskNo: '100',
+      status: 'Open',
+      '@odata.etag': 'loaded',
+    };
+    const detail = (date: string) => ({
+      id: date,
+      timeSheetNo: 'TS002',
+      timeSheetLineNo: 1,
+      date,
+      quantity: 2,
+    });
+    const remove = () => timeEntryService.deleteEntry('line-1_2026-10-05');
+
+    beforeEach(async () => {
+      setHoursForDate.mockResolvedValue(undefined);
+      deleteTimeSheetLine.mockResolvedValue(undefined);
+      getTimeSheets.mockResolvedValueOnce([{ id: 'ts-2', number: 'TS002', openExists: true }]);
+      getTimeSheetLines
+        .mockResolvedValueOnce([line])
+        .mockResolvedValueOnce([{ ...line, '@odata.etag': 'fresh' }]);
+      getAllTimeSheetDetails.mockResolvedValueOnce([detail('2026-10-05')]);
+      await timeEntryService.getTeammateEntries(week, teammate);
+    });
+
+    it('deletes the empty line, as just read from BC', async () => {
+      await remove();
+      expect(deleteTimeSheetLine).toHaveBeenCalledWith('line-1', 'fresh');
+      expect(timeEntryService._currentTimesheetLines).toEqual([]);
+    });
+
+    it('keeps the line when its owner has added time to it meanwhile', async () => {
+      getAllTimeSheetDetails.mockResolvedValueOnce([detail('2026-10-06')]);
+      await expect(remove()).resolves.toBe(true);
+      expect(deleteTimeSheetLine).not.toHaveBeenCalled();
+    });
+
+    it('keeps the line when it changes just before the delete', async () => {
+      deleteTimeSheetLine.mockRejectedValue(new Error('BC API Error (412): changed'));
+      await expect(remove()).resolves.toBe(true);
+      expect(timeEntryService._currentTimesheetLines).toHaveLength(1);
+    });
+
+    it('keeps an entry being saved at the same time', async () => {
+      let finish: (v?: unknown) => void = () => {};
+      createTimeSheetLine.mockResolvedValue({ ...line, id: 'line-2', lineNo: 2 });
+      setHoursForDate.mockReturnValueOnce(new Promise((r) => (finish = r)));
+      const adding = timeEntryService.createEntry({
+        projectId: 'PR1',
+        taskId: '100',
+        userId: 'user-2',
+        date: '2026-10-07',
+        hours: 3,
+        isBillable: true,
+        isRunning: false,
+      });
+      await vi.waitFor(() => expect(setHoursForDate).toHaveBeenCalledTimes(1));
+      await remove();
+      finish();
+      await adding;
+      expect(timeEntryService.getCachedEntries('user-2').map((e) => e.id)).toEqual([
+        'line-2_2026-10-07',
+      ]);
+    });
+  });
+
   describe('copying the previous week', () => {
     const mine = { id: 'ts-1', number: 'TS001', resourceNo: 'R001', openExists: true };
     const lastWeek = { id: 'ts-0', number: 'TS000', resourceNo: 'R001', approvedExists: true };
@@ -316,6 +388,31 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
       expect(createTimeSheetLine).toHaveBeenCalledTimes(1);
       expect(setHoursForDate.mock.calls).toEqual([['new-9', '2026-10-06', 8]]);
       expect(copied).toHaveLength(1);
+    });
+
+    it('copies both of two lines for the same project, task and day', async () => {
+      await open([], []);
+      getTimeSheetLines.mockReset().mockResolvedValueOnce([
+        { ...line('old-1', 1, 'Approved'), description: 'Design' },
+        { ...line('old-2', 2, 'Approved'), description: 'Review' },
+      ]);
+      getAllTimeSheetDetails.mockReset().mockResolvedValueOnce([
+        { ...hours(1, '2026-09-28'), quantity: 2 },
+        { ...hours(2, '2026-09-28'), quantity: 3 },
+      ]);
+      createTimeSheetLine
+        .mockResolvedValueOnce(line('new-1', 11, 'Open'))
+        .mockResolvedValueOnce(line('new-2', 12, 'Open'));
+      const copied = await copy();
+      expect(setHoursForDate.mock.calls).toEqual([
+        ['new-1', '2026-10-05', 2],
+        ['new-2', '2026-10-05', 3],
+      ]);
+      expect(createTimeSheetLine.mock.calls.map(([l]) => l.description)).toEqual([
+        'Design',
+        'Review',
+      ]);
+      expect(copied.map((e) => e.hours)).toEqual([2, 3]);
     });
 
     it('adds no line when all of its time is approved already', async () => {

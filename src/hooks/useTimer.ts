@@ -1,9 +1,12 @@
 import { useEffect, useCallback } from 'react';
+import toast from 'react-hot-toast';
 import { useTimerStore } from './useTimerStore';
 import { useTimeEntriesStore } from './useTimeEntriesStore';
 import { useProjectsStore } from './useProjectsStore';
+import { activeCompanyKey } from './companyScope';
 import { formatDate, secondsToHours } from '@/utils';
 import { useAuth } from '@/services/auth';
+import { bcErrorText } from '@/utils/projectSourceLinks';
 
 export function useTimer(userId: string) {
   const timer = useTimerStore();
@@ -44,7 +47,9 @@ export function useTimer(userId: string) {
   const stop = useCallback(async () => {
     if (!timer.isRunning) return null;
 
-    const { projectId, taskId, notes, elapsedSeconds } = timer.stopTimer();
+    const company = activeCompanyKey();
+    const stopped = timer.stopTimer();
+    const { projectId, taskId, notes, elapsedSeconds } = stopped;
 
     if (!projectId || !taskId || elapsedSeconds < 60) {
       // Don't save entries less than 1 minute
@@ -57,21 +62,35 @@ export function useTimer(userId: string) {
     if (!project || !task) return null;
 
     // Create time entry from timer
-    const entry = await addEntry(
-      {
-        projectId,
-        taskId,
-        userId,
-        date: formatDate(new Date()),
-        hours: Number(secondsToHours(elapsedSeconds).toFixed(2)),
-        notes,
-        isBillable: task.isBillable,
-        isRunning: false,
-      },
-      { ownTimesheetEmail: userEmail }
-    );
-
-    return entry;
+    const hours = Number(secondsToHours(elapsedSeconds).toFixed(2));
+    try {
+      return await addEntry(
+        {
+          projectId,
+          taskId,
+          userId,
+          date: formatDate(new Date()),
+          hours,
+          notes,
+          isBillable: task.isBillable,
+          isRunning: false,
+        },
+        { ownTimesheetEmail: userEmail }
+      );
+    } catch (error) {
+      const reason = bcErrorText(error, "The timer's time couldn't be saved.");
+      // Keep the time, unless another timer has started or the company was switched (the
+      // project belongs to the old one): then say how much there is to add by hand
+      if (!useTimerStore.getState().isRunning && activeCompanyKey() === company) {
+        timer.resumeTimer(stopped);
+        toast.error(`${reason} Your timer is still running, so no time is lost.`);
+      } else {
+        toast.error(`${reason} ${hours} hours on ${project.name} weren't saved.`, {
+          duration: 15000,
+        });
+      }
+      return null;
+    }
   }, [timer, addEntry, projects, userId, userEmail]);
 
   const updateNotes = useCallback(
