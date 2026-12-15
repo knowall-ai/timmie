@@ -153,11 +153,16 @@ describe('ProjectStatusNote', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
-  it('ignores a read started before a later save', async () => {
+  it('replaces a read started before a later save with a new one', async () => {
     let finishRead: (value: BCProjectNote[]) => void = () => {};
     getProjectNotes
       .mockResolvedValueOnce([mine('Old text')])
-      .mockReturnValueOnce(new Promise<BCProjectNote[]>((resolve) => (finishRead = resolve)));
+      .mockReturnValueOnce(new Promise<BCProjectNote[]>((resolve) => (finishRead = resolve)))
+      // Also has a note the first read would have brought
+      .mockResolvedValueOnce([
+        mine('Second fix'),
+        note(0, 'Saved earlier', '2026-09-30T09:00:00Z'),
+      ]);
     updateProjectNote.mockResolvedValueOnce(undefined).mockResolvedValueOnce(mine('Second fix'));
     render(<ProjectStatusNote jobNo="PR00060" />);
     await correct('First fix');
@@ -165,6 +170,7 @@ describe('ProjectStatusNote', () => {
     await act(async () => finishRead([mine('First fix')]));
     expect(screen.getByText('Second fix')).toBeInTheDocument();
     expect(screen.queryByText('First fix')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Earlier notes (1)' })).toBeInTheDocument();
   });
 
   it("ignores a Retry's reply once the project has changed", async () => {

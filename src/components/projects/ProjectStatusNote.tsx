@@ -45,14 +45,18 @@ function ProjectNotes({ jobNo }: { jobNo: string }) {
 
   // The latest load, first or a Retry: an earlier one finishing late changes nothing
   const latestLoad = useRef(0);
+  const isReading = useRef(false);
   const load = useCallback(async () => {
     const thisLoad = ++latestLoad.current;
+    isReading.current = true;
     setLoadError(false);
     try {
       const loaded = await bcClient.getProjectNotes(jobNo);
       if (thisLoad === latestLoad.current) setNotes(loaded);
     } catch {
       if (thisLoad === latestLoad.current) setLoadError(true);
+    } finally {
+      if (thisLoad === latestLoad.current) isReading.current = false;
     }
   }, [jobNo]);
 
@@ -150,13 +154,16 @@ function ProjectNotes({ jobNo }: { jobNo: string }) {
         editing={editingNote}
         onClose={() => setIsEditing(false)}
         onSaved={(note) => {
-          // A read started before this save may not have it
-          latestLoad.current++;
-          // An empty reply carries no note to show: read them back instead
-          if (!note?.id) void load();
-          else if (editingNote)
-            setNotes((current) => current?.map((n) => (n.id === note.id ? note : n)));
-          else setNotes((current) => [note, ...(current ?? [])]);
+          if (note?.id) {
+            setNotes((current) =>
+              editingNote
+                ? current?.map((n) => (n.id === note.id ? note : n))
+                : [note, ...(current ?? [])]
+            );
+          }
+          // An empty reply carries no note to show: read them back instead. A read still going
+          // may have missed this save, so a new one replaces it.
+          if (!note?.id || isReading.current) void load();
           setIsEditing(false);
         }}
       />
