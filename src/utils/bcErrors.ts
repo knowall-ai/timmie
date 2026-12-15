@@ -17,6 +17,25 @@ function getStatus(text: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * A write Business Central didn't answer (or failed on its side), so it may have been applied.
+ * Never repeat it automatically: that could record the same time twice.
+ */
+export class UnconfirmedSaveError extends Error {
+  constructor() {
+    super(
+      "Business Central didn't confirm this time was saved. Check the timesheet before adding it again."
+    );
+    this.name = 'UnconfirmedSaveError';
+  }
+}
+
+/** Whether BC answered that it refused the call (4xx), so nothing was written */
+export function isBcRefusal(error: unknown): boolean {
+  const match = error instanceof Error && /BC API Error \((\d{3})\)/.exec(error.message);
+  return !!match && match[1].startsWith('4') && match[1] !== '408';
+}
+
 export function explainBcError(error: unknown): BcErrorExplanation {
   const text = error instanceof Error ? error.message : String(error ?? '');
   const status = getStatus(text);

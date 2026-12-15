@@ -20,6 +20,7 @@ vi.mock('@/hooks/useProjectsStore', () => ({
 
 import { useTimer } from '@/hooks/useTimer';
 import { useTimerStore } from '@/hooks/useTimerStore';
+import { UnconfirmedSaveError } from '@/utils/bcErrors';
 
 const stop = async () => {
   const { result } = renderHook(() => useTimer('me'));
@@ -55,6 +56,13 @@ describe('useTimer when stopping', () => {
     expect(timer).toMatchObject({ isRunning: true, projectId: 'PR1', notes: 'Design' });
     expect(timer.elapsedSeconds).toBeGreaterThanOrEqual(5400);
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining('Sign in again'));
+  });
+
+  it("doesn't resume a timer whose time may already be saved", async () => {
+    addEntry.mockRejectedValue(new UnconfirmedSaveError());
+    await stop();
+    expect(useTimerStore.getState().isRunning).toBe(false);
+    expect(toastError.mock.calls[0][0]).toContain('1.5 hours on Demo');
   });
 
   it("doesn't carry the timer into another company, but says what wasn't saved", async () => {

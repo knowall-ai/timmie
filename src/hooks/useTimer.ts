@@ -6,6 +6,7 @@ import { useProjectsStore } from './useProjectsStore';
 import { activeCompanyKey } from './companyScope';
 import { formatDate, secondsToHours } from '@/utils';
 import { useAuth } from '@/services/auth';
+import { UnconfirmedSaveError } from '@/utils/bcErrors';
 import { bcErrorText } from '@/utils/projectSourceLinks';
 
 export function useTimer(userId: string) {
@@ -79,6 +80,13 @@ export function useTimer(userId: string) {
       );
     } catch (error) {
       const reason = bcErrorText(error, "The timer's time couldn't be saved.");
+      // It may be saved already, and stopping again would record it twice
+      if (error instanceof UnconfirmedSaveError) {
+        toast.error(`${reason} The timer had ${hours} hours on ${project.name}.`, {
+          duration: Infinity,
+        });
+        return null;
+      }
       // Keep the time, unless another timer has started or the company was switched (the
       // project belongs to the old one): then say how much there is to add by hand
       if (!useTimerStore.getState().isRunning && activeCompanyKey() === company) {

@@ -120,6 +120,31 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
     expect(createTimeSheetLine).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['BC API Error (400): refused', 'refused'],
+    ['BC API Error (504): timed out', "didn't confirm"],
+    ['Failed to fetch', "didn't confirm"],
+  ])('says whether the time may have been saved after "%s"', async (failure, shown) => {
+    getResourceByEmail.mockResolvedValue({ number: 'R001' });
+    getTimeSheets.mockResolvedValue([{ id: 'ts-1', number: 'TS001', openExists: true }]);
+    createTimeSheetLine.mockResolvedValue({ id: 'line-9', lineNo: 9 });
+    setHoursForDate.mockRejectedValueOnce(new Error(failure));
+    await expect(
+      timeEntryService.createEntryOnOwnTimesheet(
+        {
+          projectId: 'PR001',
+          taskId: '100',
+          userId: 'me',
+          date: '2026-10-07',
+          hours: 1,
+          isBillable: true,
+          isRunning: false,
+        },
+        'me@example.com'
+      )
+    ).rejects.toThrow(shown);
+  });
+
   it("refuses the timer's time when the user's own timesheet is approved", async () => {
     getResourceByEmail.mockResolvedValue({ number: 'R001' });
     getTimeSheets.mockResolvedValue([{ id: 'ts-1', number: 'TS001', approvedExists: true }]);
@@ -287,13 +312,13 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
 
     it('keeps the line when its owner has added time to it meanwhile', async () => {
       getAllTimeSheetDetails.mockResolvedValueOnce([detail('2026-10-06')]);
-      await expect(remove()).resolves.toBe(true);
+      await expect(remove()).resolves.toEqual({ reload: true });
       expect(deleteTimeSheetLine).not.toHaveBeenCalled();
     });
 
     it('keeps the line when it changes just before the delete', async () => {
       deleteTimeSheetLine.mockRejectedValue(new Error('BC API Error (412): changed'));
-      await expect(remove()).resolves.toBe(true);
+      await expect(remove()).resolves.toEqual({ reload: true });
       expect(timeEntryService._currentTimesheetLines).toHaveLength(1);
     });
 

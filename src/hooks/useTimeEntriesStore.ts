@@ -384,17 +384,17 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
     const seq = weekFetchSeq;
     const reloadIfBack = reloaderForShownWeek(get);
     try {
-      const success = await timeEntryService.deleteEntry(entryId);
+      const { reload } = await timeEntryService.deleteEntry(entryId);
       if (seq !== weekFetchSeq) {
         await reloadIfBack();
         return;
       }
-      if (success) {
-        commit((state) => ({
-          entries: state.entries.filter((e) => e.id !== entryId),
-          timesheetVersionStamp: new Date().toISOString(),
-        }));
-      }
+      commit((state) => ({
+        entries: state.entries.filter((e) => e.id !== entryId),
+        timesheetVersionStamp: new Date().toISOString(),
+      }));
+      // Someone else has added time to the line: show it
+      if (reload) await reloadIfBack();
     } catch (error) {
       if (error instanceof TimesheetNotEditableError) {
         commit({ error: error.message });

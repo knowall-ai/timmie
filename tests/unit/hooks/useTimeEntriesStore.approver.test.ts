@@ -8,6 +8,7 @@ const svc = vi.hoisted(() => ({
   createEntry: vi.fn(),
   createEntryOnOwnTimesheet: vi.fn(),
   moveEntryDate: vi.fn(),
+  deleteEntry: vi.fn(),
   getCachedEntries: vi.fn(),
   copyFromPreviousWeek: vi.fn(),
   reopenTimesheet: vi.fn(),
@@ -245,6 +246,14 @@ describe('useTimeEntriesStore when a week loads while an entry is saved', () => 
     await moving;
     expect(svc.getCachedEntries).not.toHaveBeenCalled();
     expect(useTimeEntriesStore.getState().entries).toEqual([{ id: 'theirs' }]);
+  });
+
+  it('shows time someone else added to the line an entry was removed from', async () => {
+    useTimeEntriesStore.setState({ viewedTeammate: teammate });
+    svc.deleteEntry.mockResolvedValue({ reload: true });
+    svc.getTeammateEntries.mockResolvedValue([{ id: 'added' }]);
+    await useTimeEntriesStore.getState().deleteEntry('line_2026-10-07');
+    expect(useTimeEntriesStore.getState().entries).toEqual([{ id: 'added' }]);
   });
 
   it("reports a teammate's week that fails to load, rather than show it as empty", async () => {

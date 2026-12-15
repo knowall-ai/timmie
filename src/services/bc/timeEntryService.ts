@@ -11,6 +11,7 @@ import type {
 } from '@/types';
 import { format, parseISO, startOfWeek } from 'date-fns';
 import { isBillableEntry } from '@/utils';
+import { isBcRefusal, UnconfirmedSaveError } from '@/utils/bcErrors';
 import { computeVersionStamp } from '@/utils/timesheetReview';
 import { BC_EXTENSION_GITHUB_URL } from '@/utils/bcUrls';
 
@@ -309,10 +310,15 @@ export const timeEntryService = {
     }
   },
 
-  /**
-   * Create a new time entry.
-   * Always creates a new timesheet line - users edit existing entries to add hours to the same line.
-   */
+  /** Put a new entry's hours on its line, telling "not saved" from "may have been saved" */
+  async _setNewEntryHours(lineId: string, date: string, hours: number): Promise<void> {
+    try {
+      await bcClient.setHoursForDate(lineId, date, hours);
+    } catch (error) {
+      throw isBcRefusal(error) ? error : new UnconfirmedSaveError();
+    }
+  },
+
   /**
    * Adds an entry to the signed-in user's own timesheet for the entry's week, whatever
    * timesheet is on screen (the timer, while a teammate's timesheet is shown). Leaves the
@@ -354,7 +360,7 @@ export const timeEntryService = {
       description: entry.notes || undefined,
     });
     requireSameCompany();
-    await bcClient.setHoursForDate(line.id, entry.date, entry.hours);
+    await this._setNewEntryHours(line.id, entry.date, entry.hours);
     const now = new Date().toISOString();
     return {
       ...entry,
@@ -367,6 +373,10 @@ export const timeEntryService = {
     };
   },
 
+  /**
+   * Create a new time entry.
+   * Always creates a new timesheet line - users edit existing entries to add hours to the same line.
+   */
   async createEntry(
     entry: Omit<
       TimeEntry,
@@ -403,7 +413,7 @@ export const timeEntryService = {
     lines.push(line);
 
     // Set hours for the date
-    await bcClient.setHoursForDate(line.id, entry.date, entry.hours);
+    await this._setNewEntryHours(line.id, entry.date, entry.hours);
 
     // Add detail to cache
     details.push({
@@ -598,8 +608,9 @@ export const timeEntryService = {
   /**
    * Delete an entry.
    * Sets hours to 0 for the date. If no other hours exist on the line, deletes the line too.
+   * `reload`: the line was kept as it has changed in BC, so the week should be read again.
    */
-  async deleteEntry(entryId: string): Promise<boolean> {
+  async deleteEntry(entryId: string): Promise<{ reload: boolean }> {
     if (!this._currentTimesheet) {
       throw new Error('No timesheet loaded. Please refresh the page.');
     }
@@ -629,7 +640,7 @@ export const timeEntryService = {
 
     // Another week or person loaded meanwhile: its caches can't say whether this line has
     // hours on other days, so leave the (now possibly empty) line rather than risk deleting them
-    if (seq !== this._loadSeq) return true;
+    if (seq !== this._loadSeq) return { reload: false };
 
     // Update cache - remove the detail
     removeInPlace(
@@ -644,10 +655,11 @@ export const timeEntryService = {
 
     if (otherDetails.length === 0) {
       const lines = this._currentTimesheetLines;
-      if (await this._deleteLineIfEmpty(line)) removeInPlace(lines, (l) => l.id === line.id);
+      if (!(await this._deleteLineIfEmpty(line))) return { reload: true };
+      removeInPlace(lines, (l) => l.id === line.id);
     }
 
-    return true;
+    return { reload: false };
   },
 
   /**
