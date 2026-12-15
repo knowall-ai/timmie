@@ -124,6 +124,7 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
     ['BC Custom API Error (400): refused', 'refused'],
     ['BC Custom API Error (504): timed out', "didn't confirm"],
     ['Failed to fetch', "didn't confirm"],
+    ['Bad JSON: "BC Custom API Error (400)"', "didn't confirm"],
   ])('says whether the time may have been saved after "%s"', async (failure, shown) => {
     getResourceByEmail.mockResolvedValue({ number: 'R001' });
     getTimeSheets.mockResolvedValue([{ id: 'ts-1', number: 'TS001', openExists: true }]);

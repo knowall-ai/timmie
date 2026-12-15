@@ -9,7 +9,7 @@ import {
   bcClient,
 } from '@/services/bc';
 import { getWeekStart, getWeekEnd } from '@/utils';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { activeCompanyKey, setIfSameCompany } from './companyScope';
 
 interface TimeEntriesStore {
@@ -283,10 +283,23 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
       if (!ownOnScreen) {
         try {
           if (!options.ownTimesheetEmail) throw new Error('Sign in again to save timed time.');
-          return await timeEntryService.createEntryOnOwnTimesheet(
+          const company = activeCompanyKey();
+          const entry = await timeEntryService.createEntryOnOwnTimesheet(
             entryData,
             options.ownTimesheetEmail
           );
+          // The user's own week for that day was opened meanwhile: it may have been read
+          // before this was saved
+          const now = get();
+          if (
+            activeCompanyKey() === company &&
+            !now.viewedTeammate &&
+            now.userEmail === options.ownTimesheetEmail &&
+            now.currentWeekStart.getTime() === getWeekStart(parseISO(entryData.date)).getTime()
+          ) {
+            await reloadShownWeek(get);
+          }
+          return entry;
         } catch (error) {
           commit({ error: error instanceof Error ? error.message : 'Failed to save timed time' });
           throw error;

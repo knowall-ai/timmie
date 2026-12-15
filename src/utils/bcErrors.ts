@@ -33,7 +33,7 @@ export class UnconfirmedSaveError extends Error {
 /** Whether BC answered that it refused the call (4xx), so nothing was written; from its own API or the extension's */
 export function isBcRefusal(error: unknown): boolean {
   const match =
-    error instanceof Error && /BC (?:Custom )?API Error \((\d{3})\)/.exec(error.message);
+    error instanceof Error && /^BC (?:Custom )?API Error \((\d{3})\)/.exec(error.message);
   return !!match && match[1].startsWith('4') && match[1] !== '408';
 }
 

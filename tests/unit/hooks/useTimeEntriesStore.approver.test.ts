@@ -245,6 +245,23 @@ describe('useTimeEntriesStore when a week loads while an entry is saved', () => 
     expect(useTimeEntriesStore.getState().entries).toEqual([saved]);
   });
 
+  it.each([
+    ['reloads your own week when it was opened while the timer saved', week, 2],
+    ['leaves another of your weeks alone when the timer saves', nextWeek, 1],
+  ])('%s', async (_name, opened, loads) => {
+    let finish: (v: unknown) => void = () => {};
+    useTimeEntriesStore.setState({ viewedTeammate: teammate, currentTimesheet: theirSheet });
+    svc.createEntryOnOwnTimesheet.mockReturnValue(new Promise((r) => (finish = r)));
+    const adding = useTimeEntriesStore
+      .getState()
+      .addEntry(newEntry, { ownTimesheetEmail: 'me@example.com' });
+    svc.getWeekEntries.mockResolvedValue([]);
+    await useTimeEntriesStore.getState().fetchWeekEntries('me@example.com', opened);
+    finish(saved);
+    await adding;
+    expect(svc.getWeekEntries).toHaveBeenCalledTimes(loads);
+  });
+
   it("doesn't relabel another person's entries when a move finishes late", async () => {
     let finish: (v?: unknown) => void = () => {};
     svc.moveEntryDate.mockReturnValue(new Promise((r) => (finish = r)));
