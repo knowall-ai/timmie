@@ -89,6 +89,20 @@ describe('useTimeEntriesStore with a teammate timesheet', () => {
     expect(useTimeEntriesStore.getState().entries).toEqual([{ id: 'theirs' }]);
   });
 
+  it('reloads the week when you come back to it before the copy finishes', async () => {
+    let finish: (v: unknown[]) => void = () => {};
+    svc.copyFromPreviousWeek.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    svc.getCurrentTimesheet.mockReturnValue(mySheet);
+    const store = useTimeEntriesStore.getState();
+    const copying = store.copyPreviousWeek('me@example.com');
+    svc.getWeekEntries.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'copied' }]);
+    await store.fetchWeekEntries('me@example.com', week);
+    expect(useTimeEntriesStore.getState().entries).toEqual([]);
+    finish([{ id: 'copied' }]);
+    await copying;
+    expect(useTimeEntriesStore.getState().entries).toEqual([{ id: 'copied' }]);
+  });
+
   it("drops the teammate's timesheet as soon as you switch back to your own", async () => {
     useTimeEntriesStore.setState({
       viewedTeammate: teammate,

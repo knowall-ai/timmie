@@ -14,10 +14,13 @@ const deleteTimeSheetLine = vi.fn();
 const { getTimesheetDisplayStatus } =
   await vi.importActual<typeof import('@/utils/timesheetStatus')>('@/utils/timesheetStatus');
 
+const company = vi.hoisted(() => ({ id: 'company-1' }));
 vi.mock('@/services/bc/bcClient', () => ({
   bcClient: {
     environment: 'Sandbox',
-    companyId: 'company-1',
+    get companyId() {
+      return company.id;
+    },
     getTimeSheets: (...args: unknown[]) => getTimeSheets(...args),
     getTimeSheetLines: (...args: unknown[]) => getTimeSheetLines(...args),
     getAllTimeSheetDetails: (...args: unknown[]) => getAllTimeSheetDetails(...args),
@@ -42,6 +45,7 @@ const week = new Date('2026-10-05T00:00:00');
 describe('timeEntryService with a teammate timesheet on screen', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    company.id = 'company-1';
     getTimeSheetLines.mockResolvedValue([]);
     getAllTimeSheetDetails.mockResolvedValue([]);
     getProjects.mockResolvedValue([]);
@@ -91,6 +95,29 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
     expect(setHoursForDate).toHaveBeenCalledWith('line-9', '2026-10-07', 1.5);
     expect(entry.bcTimeSheetNo).toBe('TS001');
     expect(timeEntryService.getCurrentTimesheet()?.number).toBe('TS002');
+  });
+
+  it("doesn't save the timer's time to another company switched to meanwhile", async () => {
+    getResourceByEmail.mockResolvedValue({ number: 'R001' });
+    getTimeSheets.mockImplementationOnce(async () => {
+      company.id = 'company-2';
+      return [{ id: 'ts-1', number: 'TS001', openExists: true }];
+    });
+    await expect(
+      timeEntryService.createEntryOnOwnTimesheet(
+        {
+          projectId: 'PR001',
+          taskId: '100',
+          userId: 'me',
+          date: '2026-10-07',
+          hours: 1,
+          isBillable: true,
+          isRunning: false,
+        },
+        'me@example.com'
+      )
+    ).rejects.toThrow('company was switched');
+    expect(createTimeSheetLine).not.toHaveBeenCalled();
   });
 
   it("refuses the timer's time when the user's own timesheet is approved", async () => {

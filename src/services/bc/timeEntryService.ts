@@ -315,7 +315,16 @@ export const timeEntryService = {
     >,
     userEmail: string
   ): Promise<TimeEntry> {
+    const { environment, companyId } = bcClient;
+    // The timesheet found belongs to the company it was looked up in: after a switch its number
+    // could be someone else's timesheet in the new company
+    const requireSameCompany = () => {
+      if (bcClient.environment !== environment || bcClient.companyId !== companyId) {
+        throw new Error("The company was switched, so this time wasn't saved. Switch back first.");
+      }
+    };
     const resource = await bcClient.getResourceByEmail(userEmail);
+    requireSameCompany();
     if (!resource) throw new NoResourceError(userEmail);
     const timesheet = await this.getTimesheet(
       resource.number,
@@ -324,6 +333,7 @@ export const timeEntryService = {
     if (!isEditableTimesheet(timesheet)) {
       throw new TimesheetNotEditableError(bcClient.getTimesheetDisplayStatus(timesheet));
     }
+    requireSameCompany();
     const line = await bcClient.createTimeSheetLine({
       timeSheetNo: timesheet.number,
       type: 'Job',
@@ -331,6 +341,7 @@ export const timeEntryService = {
       jobTaskNo: entry.taskId,
       description: entry.notes || undefined,
     });
+    requireSameCompany();
     await bcClient.setHoursForDate(line.id, entry.date, entry.hours);
     const now = new Date().toISOString();
     return {

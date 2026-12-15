@@ -10,7 +10,7 @@ import {
 } from '@/services/bc';
 import { getWeekStart, getWeekEnd } from '@/utils';
 import { format } from 'date-fns';
-import { setIfSameCompany } from './companyScope';
+import { activeCompanyKey, setIfSameCompany } from './companyScope';
 
 interface TimeEntriesStore {
   entries: TimeEntry[];
@@ -385,6 +385,13 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
     previousWeekStart.setDate(previousWeekStart.getDate() - 7);
     // Another week or person opened while copying brings its own entries and loading state
     const seq = weekFetchSeq;
+    const company = activeCompanyKey();
+    // Back on this week before the copy finished: that load may have missed some of it
+    const reloadIfBackOnThisWeek = async () => {
+      const { viewedTeammate, currentWeekStart: shown } = get();
+      const sameWeek = !viewedTeammate && shown.getTime() === currentWeekStart.getTime();
+      if (sameWeek && activeCompanyKey() === company) await reloadShownWeek(get);
+    };
 
     try {
       commit({ isLoading: true });
@@ -393,7 +400,10 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
         currentWeekStart,
         userId
       );
-      if (seq !== weekFetchSeq) return;
+      if (seq !== weekFetchSeq) {
+        if (newEntries.length > 0) await reloadIfBackOnThisWeek();
+        return;
+      }
       commit((state) => ({
         entries: [...state.entries, ...newEntries],
         timesheetVersionStamp:
@@ -401,7 +411,10 @@ export const useTimeEntriesStore = create<TimeEntriesStore>((set, get) => ({
         isLoading: false,
       }));
     } catch (error) {
-      if (seq !== weekFetchSeq) throw error;
+      if (seq !== weekFetchSeq) {
+        await reloadIfBackOnThisWeek();
+        throw error;
+      }
       if (error instanceof TimesheetNotEditableError) {
         commit({ error: error.message, isLoading: false });
       } else {
