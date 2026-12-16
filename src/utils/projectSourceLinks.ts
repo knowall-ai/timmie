@@ -200,7 +200,7 @@ export function bcErrorText(
   fallback = 'Something went wrong. Please try again.'
 ): string {
   if (!(error instanceof Error)) return fallback;
-  const m = /BC API Error \((\d+)\): ([\s\S]*)$/.exec(error.message);
+  const m = /BC (?:Custom )?API Error \((\d+)\): ([\s\S]*)$/.exec(error.message);
   if (!m) return error.message || fallback;
   try {
     const message: string | undefined = JSON.parse(m[2])?.error?.message;

@@ -194,9 +194,12 @@ export function PoppieSuggestionsPanel({
   // Record which line the suggestion became. The entry is already saved, so a failed
   // write-back is only a warning; the duplicate check keeps the suggestion hidden.
   const markAccepted = async (s: BCTimeSuggestion, entry: TimeEntry) => {
-    const lineNo = entry.bcTimeSheetLineId
-      ? timeEntryService.getTimeSheetLineNo(entry.bcTimeSheetLineId)
-      : null;
+    // From the entry itself: another timesheet may have been opened since it was saved
+    const lineNo =
+      entry.bcTimeSheetLineNo ??
+      (entry.bcTimeSheetLineId
+        ? timeEntryService.getTimeSheetLineNo(entry.bcTimeSheetLineId)
+        : null);
     try {
       await accept(s, entry.bcTimeSheetNo || '', lineNo);
     } catch {
