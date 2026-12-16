@@ -1,4 +1,5 @@
 import { migrateLegacyStorageKey } from '@/utils/legacyStorage';
+import { requireProjectNoteText } from '@/utils/projectNotes';
 import { getBCAccessToken } from '../auth';
 import { isReauthRequiredError } from '../auth/reauthErrors';
 import { ExtensionNotInstalledError } from './timeEntryService';
@@ -1758,7 +1759,19 @@ class BusinessCentralClient {
   async addProjectNote(jobNo: string, note: string): Promise<BCProjectNote> {
     return this.customApiFetch<BCProjectNote>('/projectNotes', {
       method: 'POST',
-      body: JSON.stringify({ jobNo, note }),
+      body: JSON.stringify({ jobNo, note: requireProjectNoteText(note) }),
+    });
+  }
+
+  /** Replaces the text of a note the signed-in user wrote, e.g. to fix a typo; its date stays */
+  async updateProjectNote(id: number, note: string): Promise<BCProjectNote> {
+    // A Record Link ID: a whole number, so nothing else ends up in the URL
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`Invalid project note id: ${id}`);
+    return this.customApiFetch<BCProjectNote>(`/projectNotes(${id})`, {
+      method: 'PATCH',
+      // Notes are read per request, so they carry no ETag
+      headers: { 'If-Match': '*' },
+      body: JSON.stringify({ note: requireProjectNoteText(note) }),
     });
   }
 

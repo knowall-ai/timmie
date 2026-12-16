@@ -399,6 +399,8 @@ export interface BCProjectNote {
   /** BC user name of who wrote it, and their full name */
   createdBy: string;
   createdByName: string;
+  /** Written by the signed-in user, who alone can correct it (Timmie BC Extension 1.30+) */
+  isMine?: boolean;
 }
 
 export interface BCProjectSourceLink {
