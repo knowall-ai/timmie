@@ -22,7 +22,7 @@ https://github.com/knowall-ai/timmie-bc-extension in every environment Timmie us
 | Timmie BC Extension 1.22.0.0+ (the `dayNotes` API). With older versions the Plan shows no notes and no day header popover.
 
 | Correcting your own project status notes (the pencil), with `isMine` and `PATCH projectNotes({id})`
-| Timmie BC Extension 1.30.0.0+. With older versions notes can be read and added, but there's no pencil.
+| Timmie BC Extension 1.30.0.0+. With 1.25 up to (not including) 1.30 notes can be read and added, but there's no pencil; before 1.25 no notes show.
 
 | Approvers and time sheet administrators reopening, correcting and resubmitting a teammate's timesheet, approved ones included
 | Timmie BC Extension 1.31.0.0+ (the `canApprove` flag on the `timeSheets` API). With older versions a teammate's timesheet is read-only.

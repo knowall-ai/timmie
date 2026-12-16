@@ -153,6 +153,20 @@ describe('ProjectStatusNote', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
+  it('keeps a saved correction when the note is edited again before it is read back', async () => {
+    getProjectNotes
+      .mockResolvedValueOnce([mine('Teh release is Friday')])
+      .mockReturnValueOnce(new Promise<BCProjectNote[]>(() => {}));
+    // An empty reply, as for a 204
+    updateProjectNote.mockResolvedValue({});
+    render(<ProjectStatusNote jobNo="PR00060" />);
+    await correct('The release is Friday');
+    expect(screen.getByText('The release is Friday')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this note' }));
+    expect(screen.getByLabelText(/Correct your note/)).toHaveValue('The release is Friday');
+  });
+
   it('replaces a read started before a later save with a new one', async () => {
     let finishRead: (value: BCProjectNote[]) => void = () => {};
     getProjectNotes

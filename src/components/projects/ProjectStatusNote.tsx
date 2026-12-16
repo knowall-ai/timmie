@@ -153,13 +153,18 @@ function ProjectNotes({ jobNo }: { jobNo: string }) {
         jobNo={jobNo}
         editing={editingNote}
         onClose={() => setIsEditing(false)}
-        onSaved={(note) => {
+        onSaved={(note, text) => {
           if (note?.id) {
             setNotes((current) =>
               // A read may have brought the new note already
               editingNote || current?.some((n) => n.id === note.id)
                 ? current?.map((n) => (n.id === note.id ? note : n))
                 : [note, ...(current ?? [])]
+            );
+          } else if (editingNote) {
+            // Show the saved text until it's read back, so editing again starts from it
+            setNotes((current) =>
+              current?.map((n) => (n.id === editingNote.id ? { ...n, note: text } : n))
             );
           }
           // An empty reply carries no note to show: read them back instead. A read still going
@@ -231,7 +236,8 @@ function NoteModal({
   jobNo: string;
   editing?: BCProjectNote;
   onClose: () => void;
-  onSaved: (note: BCProjectNote) => void;
+  // The note as saved (no id if Business Central's reply was empty), and the text sent
+  onSaved: (note: BCProjectNote | undefined, text: string) => void;
 }) {
   const [text, setText] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -254,7 +260,8 @@ function NoteModal({
       onSaved(
         editing
           ? await bcClient.updateProjectNote(editing.id, note)
-          : await bcClient.addProjectNote(jobNo, note)
+          : await bcClient.addProjectNote(jobNo, note),
+        note
       );
     } catch (err) {
       // A refusal (400) carries Business Central's reason, e.g. "Only the person who wrote a
