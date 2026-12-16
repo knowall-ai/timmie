@@ -12,6 +12,7 @@ import {
   UserIcon,
   CalendarDaysIcon,
   TrashIcon,
+  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import { Card, Button } from '@/components/ui';
 import { BillableTargetBadge } from '@/components/targets';
@@ -57,6 +58,7 @@ interface ApprovalCardProps {
   onApprove: (comment?: string) => void;
   onReject: (comment: string) => void;
   onDelete?: () => void;
+  onReopen?: () => void;
   /** Hide person name when grouped by person (shown in group header) */
   hidePerson?: boolean;
   /** Hide week dates when grouped by week (shown in group header) */
@@ -81,6 +83,7 @@ export function ApprovalCard({
   onApprove,
   onReject,
   onDelete,
+  onReopen,
   hidePerson,
   hideWeek,
   resourceEmail,
@@ -370,6 +373,22 @@ export function ApprovalCard({
             </Button>
           </div>
         )}
+
+        {timeSheet.canApprove === true &&
+          getTimesheetDisplayStatus(timeSheet) === 'Approved' &&
+          onReopen && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isAnyProcessing || isProcessing}
+              isLoading={isProcessing}
+              onClick={onReopen}
+              title="Reopen this timesheet and open it for correction, then submit it again for approval"
+            >
+              <ArrowPathIcon className="mr-1 h-4 w-4" />
+              Reopen to correct
+            </Button>
+          )}
 
         {/* Expand button */}
         <button
