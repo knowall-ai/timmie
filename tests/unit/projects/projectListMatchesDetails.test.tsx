@@ -237,7 +237,7 @@ describe('Projects list figures match the project page', () => {
     const analytics = await projectDetailsService.getProjectAnalytics('PR00010');
     useProjectDetailsStore.setState({ project: projects[0], analytics, hiddenKpis: [] });
     const { unmount } = render(<ProjectKPICards />);
-    expect(screen.getByText(/48% of 40/)).toBeInTheDocument();
+    expect(screen.getByText(/48% of 5.3d/)).toBeInTheDocument();
     unmount();
 
     // The Projects list, loaded the way the page loads it
@@ -246,12 +246,12 @@ describe('Projects list figures match the project page', () => {
     render(<ProjectList />);
 
     const row = screen.getByText('Contoso Website').closest('tr')!;
-    expect(within(row).getByText('40h')).toBeInTheDocument();
-    expect(within(row).getByText('19.0h')).toBeInTheDocument();
-    expect(within(row).getByText('21h (48%)')).toBeInTheDocument();
+    expect(within(row).getByText('5.3d')).toBeInTheDocument();
+    expect(within(row).getByText('2.5d')).toBeInTheDocument();
+    expect(within(row).getByText('2.8d (48%)')).toBeInTheDocument();
     // The bar's stages, for screen readers and as a tooltip
     expect(
-      within(row).getByText('Posted 6.0h · Approved 4.0h · Submitted 4.0h · Unsubmitted 3.0h')
+      within(row).getByText('Posted 0.8d · Approved 0.5d · Submitted 0.5d · Unsubmitted 0.4d')
     ).toBeInTheDocument();
   });
 });
