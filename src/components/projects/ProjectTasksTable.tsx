@@ -9,6 +9,7 @@ import { useCompanyPath } from '@/hooks/useCompanyPath';
 import { Card } from '@/components/ui';
 import {
   cn,
+  formatProjectDays,
   getBCResourceUrl,
   getBCJobTaskUrl,
   buildReportQuery,
@@ -59,7 +60,7 @@ const STATUS_COLUMNS: { key: StatusKey; label: string; text: string; subText: st
     subText: 'text-amber-400/40',
   },
   // The stages add up to this, so it comes last
-  { key: 'hours', label: 'Total Hours', text: 'text-white', subText: 'text-gray-400' },
+  { key: 'hours', label: 'Total Days', text: 'text-white', subText: 'text-gray-400' },
 ];
 
 // The Reports stage each column's hours are (none for the total: every stage)
@@ -83,9 +84,6 @@ type EntriesHref = (scope: EntriesScope, key: StatusKey) => string | null;
 
 // null = BC's own order (Job Task No. / Resource No.); otherwise a column, highest or lowest first
 type SortState = { key: StatusKey; dir: 'desc' | 'asc' } | null;
-
-const formatHours = (value: number, key: StatusKey) =>
-  key === 'hours' || value > 0 ? value.toFixed(1) : '-';
 
 function sortRows<T extends StatusRow>(
   rows: T[],
@@ -168,10 +166,14 @@ function StatusCells({
   scope?: EntriesScope;
   entriesHref?: EntriesHref;
 }) {
+  const hoursPerDay = useProjectDetailsStore((state) => state.analytics?.hoursPerDay);
   return (
     <>
       {STATUS_COLUMNS.map((col) => {
-        const text = formatHours(row[col.key], col.key);
+        const text =
+          col.key === 'hours' || row[col.key] > 0
+            ? formatProjectDays(row[col.key], hoursPerDay)
+            : '-';
         // Hours link to the entries behind them; a dash (none) doesn't
         const href = scope && entriesHref && row[col.key] > 0 ? entriesHref(scope, col.key) : null;
         return (

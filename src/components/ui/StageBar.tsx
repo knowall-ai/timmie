@@ -39,11 +39,12 @@ export interface StageBarProps {
    * (none when they haven't, as the bar then ends at the estimate anyway)
    */
   estimate?: number;
+  formatHours?: (hours: number) => string;
   className?: string;
 }
 
 /** Stacked bar of hours by timesheet stage */
-export function StageBar({ segments, max, estimate, className }: StageBarProps) {
+export function StageBar({ segments, max, estimate, formatHours, className }: StageBarProps) {
   const total = segments.reduce((sum, seg) => sum + seg.hours, 0);
   // Past the estimate by more than rounding (0.1 + 0.2 hours sums a hair over 0.3)
   const overEstimate =
@@ -73,7 +74,7 @@ export function StageBar({ segments, max, estimate, className }: StageBarProps) 
       <div
         className="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-white shadow-[0_0_2px_rgba(0,0,0,0.8)]"
         style={{ left: `${(Math.min(estimate, max) / max) * 100}%` }}
-        title={`Estimate: ${estimate.toFixed(1)}h`}
+        title={'Estimate: ' + (formatHours ? formatHours(estimate) : estimate.toFixed(1) + 'h')}
         aria-hidden="true"
         data-testid="estimate-marker"
       />

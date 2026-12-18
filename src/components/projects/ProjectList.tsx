@@ -27,6 +27,8 @@ import type { Project } from '@/types';
 import type { BillingMode } from '@/services/bc/projectDetailsService';
 import {
   cn,
+  formatProjectDays,
+  projectDays,
   compareByRemaining,
   describeProjectDates,
   getRemainingHours,
@@ -206,16 +208,32 @@ export function ProjectList({ onSelectProject }: ProjectListProps) {
         break;
       }
       case 'estimate-asc':
-        result.sort((a, b) => (getEstimateColumnHours(a) ?? 0) - (getEstimateColumnHours(b) ?? 0));
+        result.sort(
+          (a, b) =>
+            projectDays(getEstimateColumnHours(a) ?? 0, a.hoursPerDay) -
+            projectDays(getEstimateColumnHours(b) ?? 0, b.hoursPerDay)
+        );
         break;
       case 'estimate-desc':
-        result.sort((a, b) => (getEstimateColumnHours(b) ?? 0) - (getEstimateColumnHours(a) ?? 0));
+        result.sort(
+          (a, b) =>
+            projectDays(getEstimateColumnHours(b) ?? 0, b.hoursPerDay) -
+            projectDays(getEstimateColumnHours(a) ?? 0, a.hoursPerDay)
+        );
         break;
       case 'spent-asc':
-        result.sort((a, b) => (a.totalHours ?? 0) - (b.totalHours ?? 0));
+        result.sort(
+          (a, b) =>
+            projectDays(a.totalHours ?? 0, a.hoursPerDay) -
+            projectDays(b.totalHours ?? 0, b.hoursPerDay)
+        );
         break;
       case 'spent-desc':
-        result.sort((a, b) => (b.totalHours ?? 0) - (a.totalHours ?? 0));
+        result.sort(
+          (a, b) =>
+            projectDays(b.totalHours ?? 0, b.hoursPerDay) -
+            projectDays(a.totalHours ?? 0, a.hoursPerDay)
+        );
         break;
       case 'remaining-asc':
         result.sort((a, b) => compareByRemaining(a, b, 1));
@@ -493,7 +511,8 @@ function ProjectRow({
   // Over the estimate by the actual hours, not the rounded % (100.4h of 100h is over)
   const overEstimate =
     percentUsed !== undefined && hours !== undefined && hours > (project.estimateHours ?? 0);
-  const stageSummary = stages && stages.total > 0 ? getStageSummary(stages) : undefined;
+  const days = (value: number) => formatProjectDays(value, project.hoursPerDay);
+  const stageSummary = stages && stages.total > 0 ? getStageSummary(stages, days) : undefined;
 
   const dates = describeProjectDates(
     project.startDate,
@@ -574,10 +593,10 @@ function ProjectRow({
         {budget !== undefined ? (
           isInternal ? (
             <span className="text-gray-600" title="Planned time (internal projects have no budget)">
-              {budget.toFixed(0)}h plan
+              {days(budget)} plan
             </span>
           ) : (
-            `${budget.toFixed(0)}h`
+            days(budget)
           )
         ) : (
           '-'
@@ -588,13 +607,14 @@ function ProjectRow({
       <td className="px-4 py-3">
         <div className="flex flex-col items-end gap-1" title={stageSummary}>
           <span className={cn(overEstimate ? 'text-red-400' : 'text-white')}>
-            {hours !== undefined ? `${hours.toFixed(1)}h` : '-'}
+            {hours !== undefined ? days(hours) : '-'}
           </span>
           {stages && stageSummary && (
             <>
               {/* Full width is the estimate, or the time spent if over it or there's no estimate */}
               <StageBar
                 segments={getStageSegments(stages)}
+                formatHours={days}
                 max={Math.max(isInternal ? 0 : (project.estimateHours ?? 0), stages.total, 1)}
                 estimate={isInternal ? undefined : project.estimateHours}
                 className="w-20"
@@ -609,7 +629,7 @@ function ProjectRow({
       <td className="px-4 py-3 text-right">
         {remaining !== undefined && percentUsed !== undefined && !isInternal ? (
           <span className={cn(remaining < 0 ? 'text-red-400' : 'text-gray-400')}>
-            {remaining.toFixed(0)}h ({percentUsed}%)
+            {days(remaining)} ({percentUsed}%)
           </span>
         ) : (
           <span className="text-gray-500">-</span>

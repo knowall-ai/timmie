@@ -626,6 +626,7 @@ export interface Project {
   // Analytics data (loaded separately), worked out as on the project page
   totalHours?: number; // Time Spent: all timesheet hours
   timeByStage?: StageHours; // totalHours split by timesheet stage
+  hoursPerDay?: number;
   estimateHours?: number; // Quoted on Billable Resource lines: the budget it's tracked against
   plannedHours?: number; // On Budget Resource lines (the Plan); shown for internal projects
 }

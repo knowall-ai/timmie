@@ -4,6 +4,7 @@ import type { Project, Task, BCProject, BCJobTask, BCJobPlanningLine } from '@/t
 import { compareProjectsByName } from '@/utils/projectSort';
 import { getProjectCustomer, getProjectCustomerName } from '@/utils/projectCustomer';
 import {
+  projectHoursPerDay,
   buildUOMConversionMap,
   collectProjectTimeRows,
   emptyStageHours,
@@ -20,6 +21,7 @@ import {
 
 /** A project's figures for the Projects list, worked out as on the project page */
 export interface ProjectFigures {
+  hoursPerDay: number;
   timeByStage: StageHours; // Time Spent, split by timesheet stage
   estimateHours: number; // Quoted on Billable Resource lines: the budget
   plannedHours: number; // On Budget Resource lines (the Plan)
@@ -295,6 +297,7 @@ export const projectService = {
         isInternal
       );
       figures.set(project.code, {
+        hoursPerDay: projectHoursPerDay(lines, uomConversionMap),
         timeByStage: stagesByProject.get(project.code) ?? emptyStageHours(),
         estimateHours: sumEstimateHours(lines, uomConversionMap),
         plannedHours: sumPlannedHours(lines, uomConversionMap),

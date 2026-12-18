@@ -8,9 +8,9 @@
  */
 
 import type { BCJobPlanningLine, Project } from '@/types';
-import { isBillablePlanningLine } from './unitConversion';
+import { projectDays, isBillablePlanningLine } from './unitConversion';
 
-type BudgetFigures = Pick<Project, 'isInternal' | 'estimateHours' | 'totalHours'>;
+type BudgetFigures = Pick<Project, 'isInternal' | 'estimateHours' | 'totalHours' | 'hoursPerDay'>;
 
 /**
  * Time spent as a whole-number percentage of the estimate, as the project page's Time
@@ -32,7 +32,7 @@ export function getRemainingHours(project: BudgetFigures): number | undefined {
 }
 
 /**
- * Compare two projects by hours remaining. Internal projects sort last in either
+ * Compare two projects by days remaining. Internal projects sort last in either
  * direction (they have nothing remaining); other projects without an estimate count
  * as 0 remaining, as before.
  */
@@ -41,7 +41,7 @@ export function compareByRemaining(a: BudgetFigures, b: BudgetFigures, dir: 1 | 
   if (a.isInternal) return 0;
   const remA = (a.estimateHours ?? 0) - (a.totalHours ?? 0);
   const remB = (b.estimateHours ?? 0) - (b.totalHours ?? 0);
-  return dir * (remA - remB);
+  return dir * (projectDays(remA, a.hoursPerDay) - projectDays(remB, b.hoursPerDay));
 }
 
 // Billing mode derived from Job Planning Line configuration

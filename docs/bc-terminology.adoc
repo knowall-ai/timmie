@@ -277,6 +277,8 @@ Provides budget and billable planning data (the "quote").
 BC stores Job Planning Line quantities in the resource's **base unit** (DAY or HOUR).
 Timmie converts to hours using the Resource Unit of Measure conversion factor from the `/resourceUnitsOfMeasure` endpoint.
 
+The Projects list and project details display effort in working days. Both views use the first non-default working day among the project resources, falling back to eight hours. Totals use unrounded time. Timesheets and planning retain their existing units.
+
 **Important:** Timmie does **not** trust the `unitOfMeasureCode` field from the API because BC may ignore it when creating planning lines. Instead, Timmie detects whether a resource is DAY-based by checking if the resource has an HOUR conversion factor that differs from 1.
 
 For example, if a planning line has `quantity: 1.5` and the resource has HOUR configured with `qtyPerUnitOfMeasure: 7.5` (meaning 1 DAY = 7.5 HOURS), Timmie displays:
@@ -363,9 +365,9 @@ Timmie provides an "eye" toggle button to show/hide internal costs:
 
 **When Costs Hidden:**
 
-* Hours only (no £ values for internal costs)
+* Days only (no £ values for internal costs)
 * Billable Price and Invoiced Price still visible (customer-facing)
-* Chart shows hours instead of £
+* Chart defaults to days. The currency option uses selling prices.
 
 This allows managers to share project status with customers without exposing internal cost data.
 
@@ -374,7 +376,7 @@ This allows managers to share project status with customers without exposing int
 The project page's *Print* button prints a customer-friendly report (choose "Save as PDF" in the print dialog for a PDF) that respects the visibility toggle:
 
 * When costs are hidden, the Budget Cost and Actual Cost cards still print, with their amounts masked and without their breakdowns
-* Includes: Project details, Hours (Spent/Planned), Revenue (Billable/Invoiced)
+* Includes: Project details, Days (Spent/Planned), Revenue (Billable/Invoiced)
 
 == Timmie BC Extension Requirements
 
