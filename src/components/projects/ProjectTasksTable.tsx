@@ -37,7 +37,7 @@ type GroupBy = 'month' | 'task' | 'team';
 const GROUP_BY_OPTIONS: { value: GroupBy; label: string }[] = [
   { value: 'month', label: 'By Month' },
   { value: 'task', label: 'By Task' },
-  { value: 'team', label: 'By Team' },
+  { value: 'team', label: 'By Person' },
 ];
 
 type StatusKey = 'hours' | 'postedHours' | 'approvedHours' | 'submittedHours' | 'unsubmittedHours';
