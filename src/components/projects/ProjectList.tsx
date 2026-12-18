@@ -45,6 +45,7 @@ import {
   isDefaultProjectStatuses,
   type ProjectStatus,
 } from '@/utils/projectStatusFilter';
+import { formatProjectDays as formatDays, projectDays as toDays } from '@/utils/unitConversion';
 import { compareProjectsByName } from '@/utils/projectSort';
 import { getCustomerKey, getCustomerLabel, uniqueCustomerOptions } from '@/utils/customerKey';
 
@@ -59,7 +60,11 @@ type SortOption =
   | 'spent-asc'
   | 'spent-desc'
   | 'remaining-asc'
-  | 'remaining-desc';
+  | 'remaining-desc'
+  | 'planned-asc'
+  | 'planned-desc'
+  | 'forecast-asc'
+  | 'forecast-desc';
 type CustomerFilter = 'all' | string;
 
 /**
@@ -117,7 +122,9 @@ export function ProjectList({ onSelectProject }: ProjectListProps) {
   const [isNewProjectOpen, setIsNewProjectOpen] = useState(false);
 
   // Helper to toggle sort for a column
-  const handleColumnSort = (column: 'billing' | 'estimate' | 'spent' | 'remaining') => {
+  const handleColumnSort = (
+    column: 'billing' | 'estimate' | 'spent' | 'remaining' | 'planned' | 'forecast'
+  ) => {
     const ascKey = `${column}-asc` as SortOption;
     const descKey = `${column}-desc` as SortOption;
     if (sortBy === ascKey) {
@@ -128,7 +135,9 @@ export function ProjectList({ onSelectProject }: ProjectListProps) {
   };
 
   // Helper to get sort indicator for a column
-  const getSortIndicator = (column: 'billing' | 'estimate' | 'spent' | 'remaining') => {
+  const getSortIndicator = (
+    column: 'billing' | 'estimate' | 'spent' | 'remaining' | 'planned' | 'forecast'
+  ) => {
     const ascKey = `${column}-asc`;
     const descKey = `${column}-desc`;
     if (sortBy === ascKey) {
@@ -217,6 +226,23 @@ export function ProjectList({ onSelectProject }: ProjectListProps) {
       case 'spent-desc':
         result.sort((a, b) => (b.totalHours ?? 0) - (a.totalHours ?? 0));
         break;
+      case 'planned-asc':
+      case 'planned-desc':
+      case 'forecast-asc':
+      case 'forecast-desc': {
+        const value = (p: Project) => {
+          const hours = sortBy.startsWith('planned') ? p.futurePlannedHours : forecastHours(p);
+          return hours === undefined ? undefined : toDays(hours, p.hoursPerDay);
+        };
+        result.sort((a, b) => {
+          const left = value(a),
+            right = value(b);
+          if (left === undefined) return right === undefined ? 0 : 1;
+          if (right === undefined) return -1;
+          return (left - right) * (sortBy.endsWith('asc') ? 1 : -1);
+        });
+        break;
+      }
       case 'remaining-asc':
         result.sort((a, b) => compareByRemaining(a, b, 1));
         break;
@@ -364,7 +390,7 @@ export function ProjectList({ onSelectProject }: ProjectListProps) {
         </div>
 
         {/* Projects Table */}
-        <div className="border-dark-600 overflow-hidden rounded-lg border">
+        <div className="border-dark-600 overflow-x-auto rounded-lg border">
           <table className="w-full">
             <thead className="bg-dark-700">
               <tr>
@@ -412,6 +438,32 @@ export function ProjectList({ onSelectProject }: ProjectListProps) {
                     {getSortIndicator('remaining')}
                   </span>
                 </th>
+                {(['planned', 'forecast'] as const).map((column) => (
+                  <th
+                    key={column}
+                    className="px-3 py-3 text-right text-sm font-medium text-gray-400"
+                    aria-sort={
+                      sortBy === column + '-asc'
+                        ? 'ascending'
+                        : sortBy === column + '-desc'
+                          ? 'descending'
+                          : 'none'
+                    }
+                  >
+                    <button
+                      className="inline-flex items-center hover:text-white"
+                      title={
+                        column === 'planned'
+                          ? 'Work scheduled from next Monday'
+                          : 'Time spent plus work scheduled from next Monday'
+                      }
+                      onClick={() => handleColumnSort(column)}
+                    >
+                      {column === 'planned' ? 'Planned' : 'Forecast'}
+                      {getSortIndicator(column)}
+                    </button>
+                  </th>
+                ))}
                 <th className="w-20 px-4 py-3 text-center text-sm font-medium text-gray-400">
                   Actions
                 </th>
@@ -422,7 +474,7 @@ export function ProjectList({ onSelectProject }: ProjectListProps) {
                 <Fragment key={key}>
                   {/* Customer group header */}
                   <tr className="bg-dark-800/50">
-                    <td colSpan={6} className="px-4 py-2 text-sm font-medium text-gray-400">
+                    <td colSpan={8} className="px-4 py-2 text-sm font-medium text-gray-400">
                       {customer}
                     </td>
                   </tr>
@@ -616,6 +668,8 @@ function ProjectRow({
         )}
       </td>
 
+      <ProjectForecast project={project} />
+
       {/* Actions column */}
       <td className="px-4 py-3">
         <div className="flex items-center justify-center gap-1">
@@ -648,5 +702,57 @@ function ProjectRow({
         </div>
       </td>
     </tr>
+  );
+}
+
+function forecastHours(project: Project) {
+  const { totalHours, futurePlannedHours } = project;
+  if (totalHours === undefined || futurePlannedHours === undefined) return undefined;
+  return totalHours + futurePlannedHours;
+}
+
+function ProjectForecast({ project }: { project: Project }) {
+  const planned = project.futurePlannedHours;
+  const forecast = forecastHours(project);
+  const estimate = project.isInternal ? undefined : project.estimateHours;
+  const days = (hours: number) => formatDays(hours, project.hoursPerDay);
+  const noPlan = planned === 0 && project.status === 'active';
+  const variance = forecast !== undefined && estimate ? forecast - estimate : undefined;
+  const over = variance !== undefined && variance > 0.000001;
+  const near = forecast !== undefined && estimate && forecast >= estimate * 0.9;
+  return (
+    <>
+      <td
+        className="px-3 py-3 text-right whitespace-nowrap"
+        title="Work scheduled from next Monday"
+      >
+        {planned === undefined ? (
+          '—'
+        ) : noPlan ? (
+          <span className="text-amber-400">No plan</span>
+        ) : (
+          days(planned)
+        )}
+      </td>
+      <td className="px-3 py-3 text-right whitespace-nowrap">
+        {forecast === undefined ? (
+          '—'
+        ) : noPlan && !over ? (
+          <span className="text-gray-400">Unplanned</span>
+        ) : (
+          <div className={cn(over ? 'text-red-400' : near ? 'text-amber-400' : 'text-white')}>
+            {days(forecast)}
+            {estimate ? ' (' + getPercentOfEstimate(forecast, estimate) + '%)' : null}
+            {variance !== undefined && (
+              <div className="text-xs">
+                {Math.abs(variance) < 0.000001
+                  ? 'On estimate'
+                  : days(Math.abs(variance)) + (over ? ' over' : ' under')}
+              </div>
+            )}
+          </div>
+        )}
+      </td>
+    </>
   );
 }

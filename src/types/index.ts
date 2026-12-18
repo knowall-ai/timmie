@@ -628,6 +628,7 @@ export interface Project {
   timeByStage?: StageHours; // totalHours split by timesheet stage
   hoursPerDay?: number;
   estimateHours?: number; // Quoted on Billable Resource lines: the budget it's tracked against
+  futurePlannedHours?: number; // From next Monday, undefined when unavailable
   plannedHours?: number; // On Budget Resource lines (the Plan); shown for internal projects
 }
 

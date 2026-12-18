@@ -255,3 +255,31 @@ describe('Projects list figures match the project page', () => {
     ).toBeInTheDocument();
   });
 });
+
+it('counts only future budget allocations and shows the forecast overrun', async () => {
+  const lines = [
+    ...planningLines,
+    planLine({ lineType: 'Budget', planningDate: '2099-01-05', quantity: 4 }),
+    planLine({ lineType: 'Budget', planningDate: '2020-01-06', quantity: 2 }),
+    planLine({ lineType: 'Budget', jobTaskNo: '900', planningDate: '2099-01-05', quantity: 2 }),
+  ];
+  client.getAllJobPlanningLines.mockResolvedValue(lines);
+  client.getJobPlanningLines.mockResolvedValue(lines);
+  const analytics = await projectDetailsService.getProjectAnalytics('PR00010');
+  expect(analytics.futurePlannedHours).toBe(30);
+  useProjectsStore.setState({ projects, fetchProjects: vi.fn(async () => {}) });
+  await useProjectsStore.getState().fetchProjectHours();
+  render(<ProjectList />);
+  const row = within(screen.getByText('Contoso Website').closest('tr')!);
+  expect(row.getByText('4.0d')).toBeInTheDocument();
+  expect(row.getByText('6.5d (123%)')).toBeInTheDocument();
+  expect(row.getByText('1.2d over')).toBeInTheDocument();
+  expect(screen.getByText('No plan')).toBeInTheDocument();
+  expect(screen.getByText('Unplanned')).toBeInTheDocument();
+});
+
+it('distinguishes unavailable planning data from an empty plan', async () => {
+  client.getAllJobPlanningLines.mockRejectedValue(new Error('Unavailable'));
+  const figures = await projectService.getProjectFigures(projects);
+  expect(figures.get('PR00010')?.futurePlannedHours).toBeUndefined();
+});
