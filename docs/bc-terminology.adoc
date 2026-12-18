@@ -102,6 +102,11 @@ Timmie shows this as:
 | Budgeted hours from planning (Resource lines only)
 | `/jobPlanningLines` where lineType includes 'Budget'
 
+| Planned (card, and the project Breakdown's column)
+| `quantity` (Budget), `planningDate`
+| Work still to do: Resource Budget lines dated in weeks after the current one, converted to hours. The Breakdown splits it by task, person or planning-date month, so each grouping's total equals the Planned card. A task, person or month with planned work but no time yet gets a row. The Breakdown's Spent Total is the time spent only.
+| `/jobPlanningLines` where lineType includes 'Budget'
+
 | Hours Posted
 | `quantity`
 | Hours that have been posted to Job Ledger Entry (behind the cost estimates)
