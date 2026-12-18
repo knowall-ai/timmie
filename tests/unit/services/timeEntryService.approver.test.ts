@@ -7,6 +7,7 @@ const getProjects = vi.fn();
 const getResourceByEmail = vi.fn();
 const getTimeSheet = vi.fn();
 const reopenTimeSheet = vi.fn();
+const submitTimeSheet = vi.fn();
 const createTimeSheetLine = vi.fn();
 const setHoursForDate = vi.fn();
 
@@ -27,6 +28,7 @@ vi.mock('@/services/bc/bcClient', () => ({
     getProjects: (...args: unknown[]) => getProjects(...args),
     getResourceByEmail: (...args: unknown[]) => getResourceByEmail(...args),
     getTimeSheet: (...args: unknown[]) => getTimeSheet(...args),
+    submitTimeSheet: (...args: unknown[]) => submitTimeSheet(...args),
     reopenTimeSheet: (...args: unknown[]) => reopenTimeSheet(...args),
     createTimeSheetLine: (...args: unknown[]) => createTimeSheetLine(...args),
     setHoursForDate: (...args: unknown[]) => setHoursForDate(...args),
@@ -250,6 +252,54 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
       expect(timeEntryService.isTimesheetEditable()).toBe(true);
     });
 
+    it('counts approved time when replacing hours, without counting the old value twice', async () => {
+      setHoursForDate.mockResolvedValue(undefined);
+      await timeEntryService.updateEntry('line-2_2026-10-05', { hours: 21.75 });
+      await expect(
+        timeEntryService.updateEntry('line-2_2026-10-05', { hours: 22 })
+      ).rejects.toThrow('less than 24');
+      expect(setHoursForDate).toHaveBeenCalledTimes(1);
+      await expect(
+        timeEntryService.moveEntryDate('line-2_2026-10-06', '2026-10-05')
+      ).rejects.toThrow('less than 24');
+      expect(setHoursForDate).toHaveBeenCalledTimes(1);
+    });
+
+    it('blocks a new entry before creating its line', async () => {
+      await expect(
+        timeEntryService.createEntry({
+          projectId: 'PR2',
+          taskId: '100',
+          userId: 'me',
+          date: '2026-10-05',
+          hours: 20,
+          isBillable: true,
+          isRunning: false,
+        })
+      ).rejects.toThrow('less than 24');
+      expect(createTimeSheetLine).not.toHaveBeenCalled();
+    });
+
+    it.each([24, 25])(
+      'checks fresh totals before submit including other lines at %i hours',
+      async (total) => {
+        getAllTimeSheetDetails.mockResolvedValueOnce([
+          detail(1, '2026-10-05'),
+          { ...detail(9, '2026-10-05'), quantity: total - 2 },
+        ]);
+        await expect(timeEntryService.submitTimesheet()).rejects.toThrow('less than 24');
+        expect(submitTimeSheet).not.toHaveBeenCalled();
+      }
+    );
+
+    it('allows overtime below 24 hours on separate days', async () => {
+      getAllTimeSheetDetails.mockResolvedValueOnce(
+        ['2026-10-05', '2026-10-06'].map((date) => ({ ...detail(1, date), quantity: 23.75 }))
+      );
+      await timeEntryService.submitTimesheet();
+      expect(submitTimeSheet).toHaveBeenCalledWith('ts-2');
+    });
+
     it("refuses changes to its approved line's time", async () => {
       await expect(
         timeEntryService.updateEntry('line-1_2026-10-05', { hours: 3 })
@@ -406,6 +456,16 @@ describe('timeEntryService with a teammate timesheet on screen', () => {
       getResourceByEmail.mockResolvedValue({ number: 'R001' });
       await expect(copy()).rejects.toThrow('your own timesheet');
       expect(createTimeSheetLine).not.toHaveBeenCalled();
+    });
+
+    it('checks the whole copy before writing a valid Monday and an invalid Tuesday', async () => {
+      await open(
+        [{ ...line('ok-1', 1, 'Approved'), jobNo: 'PR2' }],
+        [{ ...hours(1, '2026-10-06'), quantity: 16 }]
+      );
+      await expect(copy()).rejects.toThrow('less than 24');
+      expect(createTimeSheetLine).not.toHaveBeenCalled();
+      expect(setHoursForDate).not.toHaveBeenCalled();
     });
 
     it('adds only the days without approved time', async () => {
