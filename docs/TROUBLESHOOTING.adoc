@@ -83,6 +83,9 @@ Common issues and their solutions. Add new entries as problems are discovered an
 | Timesheet shows as read-only
 | Timesheets become read-only once submitted for approval. If rejected, click "Reopen for Editing" to make changes. To correct an approved timesheet as its approver or a time sheet administrator, open *Approvals*, choose the *Approved* status filter and click *Reopen to correct*. Timmie opens that person's week on the Time page for editing; submit it again afterwards. The button needs Timmie BC Extension 1.31.0.0 or later and permission to approve that timesheet. Business Central refuses to reopen posted time.
 
+| Save or Update leaves the time entry open with zero hours and minutes
+| Enter at least 15 minutes. For a notes-only edit, keep the original duration. To remove an entry, select the trash icon and confirm.
+
 | Time entries not saving
 | Ensure you have an Open or Rejected timesheet for the week. Submitted and Approved timesheets cannot be edited.
 
