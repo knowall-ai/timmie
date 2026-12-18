@@ -2511,10 +2511,7 @@ class BusinessCentralClient {
 
     const escapedNo = timeSheetNo.replace(/'/g, "''");
     const filter = encodeURIComponent(`timeSheetNo eq '${escapedNo}'`);
-    const response = await this.customApiFetch<PaginatedResponse<BCTimeSheetDetail>>(
-      `/timeSheetDetails?$filter=${filter}`
-    );
-    return response.value;
+    return this.customApiFetchAll<BCTimeSheetDetail>(`/timeSheetDetails?$filter=${filter}`);
   }
 
   /**

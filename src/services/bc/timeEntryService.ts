@@ -1,3 +1,9 @@
+import {
+  checkDailyChange,
+  dailyHours,
+  dailyLimitMessage,
+  reachesDailyLimit,
+} from '@/utils/dailyTimeLimit';
 import toast from 'react-hot-toast';
 import { bcClient } from './bcClient';
 import { projectService } from './projectService';
@@ -352,6 +358,9 @@ export const timeEntryService = {
       throw new TimesheetNotEditableError(bcClient.getTimesheetDisplayStatus(timesheet));
     }
     requireSameCompany();
+    const details = await bcClient.getAllTimeSheetDetails(timesheet.number);
+    requireSameCompany();
+    checkDailyChange(details, entry.date, entry.hours);
     const line = await bcClient.createTimeSheetLine({
       timeSheetNo: timesheet.number,
       type: 'Job',
@@ -399,6 +408,7 @@ export const timeEntryService = {
     const lines = this._currentTimesheetLines;
     const details = this._currentTimesheetDetails;
 
+    checkDailyChange(details, entry.date, entry.hours);
     // Always create a new line - BC allows multiple lines for the same project/task
     // Each line can have its own description (notes)
     const line = await bcClient.createTimeSheetLine({
@@ -473,8 +483,11 @@ export const timeEntryService = {
     }
     this._checkLineEditable(line);
 
+    const existingHours =
+      details.find((d) => d.timeSheetLineNo === line.lineNo && d.date === date)?.quantity ?? 0;
     // Update hours if provided
     if (updates.hours !== undefined) {
+      checkDailyChange(details, date, updates.hours, existingHours);
       await bcClient.setHoursForDate(lineId, date, updates.hours);
 
       // Update cache
@@ -504,7 +517,7 @@ export const timeEntryService = {
       projectId: line.jobNo || '',
       taskId: line.jobTaskNo || '',
       date: date,
-      hours: updates.hours ?? 0,
+      hours: updates.hours ?? existingHours,
       notes: updates.notes ?? line.description,
       isBillable: isLineBillable(line, this._currentProjectsByNumber),
       isRunning: false,
@@ -559,6 +572,7 @@ export const timeEntryService = {
     }
 
     const movingHours = oldDetail.quantity;
+    checkDailyChange(this._currentTimesheetDetails, newDate, movingHours);
     const existingNewDateDetail = this._currentTimesheetDetails.find(
       (d) => d.timeSheetLineNo === line.lineNo && d.date === newDate
     );
@@ -702,7 +716,16 @@ export const timeEntryService = {
       throw new Error('No timesheet loaded. Please refresh the page.');
     }
 
-    const timesheetId = this._currentTimesheet.id;
+    // Re-read all lines, including non-job and approved time, before submitting.
+    const { id: timesheetId, number } = this._currentTimesheet;
+    const seq = this._loadSeq;
+    const details = await bcClient.getAllTimeSheetDetails(number);
+    if (seq !== this._loadSeq || this._currentTimesheet?.id !== timesheetId) {
+      throw new Error('The timesheet changed. Check the week and submit again.');
+    }
+    for (const [date, total] of dailyHours(details)) {
+      if (reachesDailyLimit(total)) throw new Error(dailyLimitMessage(date));
+    }
     await bcClient.submitTimeSheet(timesheetId);
     toast.success('Timesheet submitted for approval.');
 
@@ -811,6 +834,9 @@ export const timeEntryService = {
     // nor its notes overwrite another's
     const usedLineIds = new Set<string>();
 
+    // Check the complete copy before creating any lines, including multiple tasks on one day.
+    const projected = dailyHours(details);
+    const copies = [];
     for (const prevLine of previousLines) {
       if (prevLine.type !== 'Job' || !prevLine.jobNo || !prevLine.jobTaskNo) {
         continue;
@@ -819,9 +845,6 @@ export const timeEntryService = {
       // Hours for each day of the previous week, on the same day of this one, leaving out days
       // this project/task already has time on: on any of its lines, approved ones included, or
       // that time would be recorded twice
-      const matchingLines = lines.filter(
-        (l) => l.jobNo === prevLine.jobNo && l.jobTaskNo === prevLine.jobTaskNo
-      );
       const hoursToCopy = previousDetails
         .filter((d) => d.timeSheetLineNo === prevLine.lineNo && d.quantity > 0)
         .map((d) => ({
@@ -833,6 +856,17 @@ export const timeEntryService = {
         }))
         .filter(({ date }) => !occupied.has(`${jobKey(prevLine)}|${date}`));
 
+      for (const { date, quantity } of hoursToCopy) {
+        const total = (projected.get(date) ?? 0) + quantity;
+        if (reachesDailyLimit(total)) throw new Error(dailyLimitMessage(date));
+        projected.set(date, total);
+      }
+      copies.push({ prevLine, hoursToCopy });
+    }
+    for (const { prevLine, hoursToCopy } of copies) {
+      const matchingLines = lines.filter(
+        (l) => l.jobNo === prevLine.jobNo && l.jobTaskNo === prevLine.jobTaskNo
+      );
       // Copy onto a line still open for changes, with the same notes: never add to approved or
       // submitted time, or put the hours under different notes
       let currentLine = matchingLines.find(

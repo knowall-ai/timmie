@@ -3,6 +3,9 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
+import { bcClient } from '@/services/bc/bcClient';
+import { DEFAULT_HOURS_PER_DAY, getHoursPerDay } from '@/utils/unitConversion';
+import { dailyLimitMessage, reachesDailyLimit, timeLimitError } from '@/utils/dailyTimeLimit';
 import toast from 'react-hot-toast';
 import {
   DocumentDuplicateIcon,
@@ -267,6 +270,31 @@ export function WeeklyTimesheet() {
   }, [projectsError, extensionNotInstalled, projectsExtensionNotInstalled]);
 
   const weekDays = getWeekDays(currentWeekStart);
+  const [workingDay, setWorkingDay] = useState<{ sheet: string; hours: number } | null>(null);
+  const sheetId = currentTimesheet?.id;
+  const resourceNo = currentTimesheet?.resourceNo;
+  useEffect(() => {
+    if (!sheetId || !resourceNo) return;
+    let cancelled = false;
+    bcClient
+      .getResourceUnitsOfMeasure()
+      .then((units) => {
+        if (!cancelled) setWorkingDay({ sheet: sheetId, hours: getHoursPerDay(units, resourceNo) });
+      })
+      .catch(() => {
+        /* Use the standard day if units are unavailable. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sheetId, resourceNo]);
+  const capacity =
+    workingDay && workingDay.sheet === sheetId ? workingDay.hours : DEFAULT_HOURS_PER_DAY;
+  const excessiveDays = weekDays
+    .map((day) => formatDate(day))
+    .filter((date) =>
+      reachesDailyLimit(getEntriesForDay(date).reduce((sum, e) => sum + e.hours, 0))
+    );
 
   const handleAddEntry = (date: string) => {
     if (!canEdit) {
@@ -308,8 +336,8 @@ export function WeeklyTimesheet() {
     try {
       await moveEntryDate(entryId, newDate);
       toast.success('Time entry moved');
-    } catch {
-      toast.error('Failed to move time entry. Please try again.');
+    } catch (error) {
+      toast.error(timeLimitError(error, 'Failed to move time entry. Please try again.'));
     }
   };
 
@@ -321,8 +349,8 @@ export function WeeklyTimesheet() {
     if (userEmail) {
       try {
         await copyPreviousWeek(userEmail);
-      } catch {
-        // Error already shown by service
+      } catch (error) {
+        toast.error(bcErrorText(error, "Couldn't copy last week."));
       }
     }
   };
@@ -686,7 +714,7 @@ Thank you!`)}`}
                   variant="primary"
                   size="sm"
                   onClick={handleSubmitTimesheet}
-                  disabled={isSubmitting || entries.length === 0}
+                  disabled={isSubmitting || entries.length === 0 || excessiveDays.length > 0}
                 >
                   <PaperAirplaneIcon className="h-4 w-4 sm:mr-2" />
                   <span className="hidden sm:inline">Submit for Approval</span>
@@ -789,6 +817,13 @@ Thank you!`)}`}
           )}
         </div>
 
+        {excessiveDays.length > 0 && (
+          <div role="alert" className="text-sm text-red-400">
+            {excessiveDays.map((date) => (
+              <p key={date}>{dailyLimitMessage(date)}</p>
+            ))}
+          </div>
+        )}
         {/* Timesheet Grid */}
         <Card variant="bordered" className="overflow-hidden">
           {/* Day Headers */}
@@ -828,6 +863,7 @@ Thank you!`)}`}
                 return (
                   <TimeEntryCell
                     key={day.toISOString()}
+                    capacity={capacity}
                     entries={dayEntries}
                     date={dateStr}
                     isToday={isToday}

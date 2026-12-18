@@ -22,6 +22,7 @@ import { useAuth } from '@/services/auth';
 import { timeEntryService } from '@/services/bc';
 import { Button, Card, GitHubIcon } from '@/components/ui';
 import { TimeEntryModal, type TimeEntryPrefill } from './TimeEntryModal';
+import { timeLimitError } from '@/utils/dailyTimeLimit';
 import { sourceLinkCandidates } from '@/utils/projectSourceLinks';
 import type {
   BCSuggestionRequest,
@@ -236,8 +237,8 @@ export function PoppieSuggestionsPanel({
     try {
       await addSuggestion(s);
       toast.success('Time entry added');
-    } catch {
-      toast.error('Failed to add time entry. Please try again.');
+    } catch (error) {
+      toast.error(timeLimitError(error, 'Failed to add time entry. Please try again.'));
     } finally {
       savingRef.current.delete(s.id);
       setBusy(s.id, false);
@@ -302,6 +303,7 @@ export function PoppieSuggestionsPanel({
 
     setIsAddingAll(true);
     let added = 0;
+    let firstError: unknown;
     // One at a time: each creates a timesheet line, and BC handles those best sequentially
     for (const s of toAdd) {
       if (savingRef.current.has(s.id)) continue;
@@ -310,7 +312,8 @@ export function PoppieSuggestionsPanel({
       try {
         await addSuggestion(s);
         added++;
-      } catch {
+      } catch (error) {
+        firstError ??= error;
         // Carry on with the rest; the failures stay in the list to retry
       } finally {
         savingRef.current.delete(s.id);
@@ -322,7 +325,9 @@ export function PoppieSuggestionsPanel({
     if (added === count) {
       toast.success(`Added ${added} ${added === 1 ? 'entry' : 'entries'}`);
     } else {
-      toast.error(`Added ${added} of ${count} entries. Please try the rest again.`);
+      toast.error(
+        `Added ${added} of ${count} entries. ${timeLimitError(firstError, 'Please try the rest again.')}`
+      );
     }
   };
 

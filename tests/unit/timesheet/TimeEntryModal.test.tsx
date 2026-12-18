@@ -46,6 +46,7 @@ const projects = [
 const updateEntry = vi.fn();
 const deleteEntry = vi.fn();
 const addEntry = vi.fn();
+const entries: { id: string; date: string; hours: number }[] = [];
 
 vi.mock('@/hooks', () => ({
   useProjectsStore: () => ({
@@ -59,7 +60,7 @@ vi.mock('@/hooks', () => ({
     addEntry,
     updateEntry,
     deleteEntry,
-    entries: [],
+    entries,
   }),
   useSettingsStore: () => ({}),
 }));
@@ -135,6 +136,20 @@ describe('TimeEntryModal for a new manual entry', () => {
 });
 
 describe('Time entry duration', () => {
+  it('blocks exactly 24 hours across tasks and clears the error at 23h 45m', () => {
+    entries.push({ id: 'other', date: '2026-10-06', hours: 23 });
+    try {
+      open({ key: 'daily', projectCode: 'PR00020', taskCode: '200', hours: 1 });
+      expect(screen.getByRole('alert')).toHaveTextContent('less than 24 hours');
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '0' } });
+      fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '45' } });
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    } finally {
+      entries.length = 0;
+    }
+  });
   it('explains a zero update and keeps the entry until a valid edit is submitted', async () => {
     const onClose = vi.fn();
     render(

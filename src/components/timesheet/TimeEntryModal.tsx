@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { dailyLimitMessage, reachesDailyLimit, timeLimitError } from '@/utils/dailyTimeLimit';
 import toast from 'react-hot-toast';
 import { TrashIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { Modal, Button, Input, Select } from '@/components/ui';
@@ -56,7 +57,7 @@ export function TimeEntryModal({
   const { account } = useAuth();
   const userId = account?.localAccountId || '';
 
-  const { addEntry, updateEntry, moveEntryDate, deleteEntry } = useTimeEntriesStore();
+  const { entries, addEntry, updateEntry, moveEntryDate, deleteEntry } = useTimeEntriesStore();
   const { projects, selectedProject, selectedTask, selectProject, selectTask } = useProjectsStore();
   const { requireTimesheetComments } = useSettingsStore();
 
@@ -71,6 +72,15 @@ export function TimeEntryModal({
   const [durationAttempted, setDurationAttempted] = useState(false);
   const totalHours = (parseInt(hours) || 0) + (parseInt(minutes) || 0) / 60;
   const durationError = durationAttempted && totalHours <= 0;
+
+  const otherHours = entries.reduce(
+    (sum, item) => (item.date === selectedDate && item.id !== entry?.id ? sum + item.hours : sum),
+    0
+  );
+  const overLimit =
+    totalHours > 0 &&
+    reachesDailyLimit(otherHours + totalHours) &&
+    !(entry && entry.date === selectedDate && totalHours <= entry.hours);
 
   const dateOptions: SelectOption[] = useMemo(
     () =>
@@ -302,6 +312,7 @@ export function TimeEntryModal({
     e.preventDefault();
     if (!selectedDate || !projectId || !taskId || isSubmitting) return;
 
+    if (overLimit) return;
     if (totalHours <= 0) {
       setDurationAttempted(true);
       return;
@@ -422,8 +433,8 @@ export function TimeEntryModal({
       toast.success(entry ? 'Time entry updated' : 'Time entry saved');
       onSaved?.(created);
       onClose();
-    } catch {
-      toast.error('Failed to save time entry. Please try again.');
+    } catch (error) {
+      toast.error(timeLimitError(error, 'Failed to save time entry. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -582,6 +593,11 @@ export function TimeEntryModal({
           />
         </div>
 
+        {overLimit && (
+          <p role="alert" className="text-sm text-red-400">
+            {dailyLimitMessage(selectedDate)}
+          </p>
+        )}
         {durationError && (
           <p id={durationErrorId} role="alert" className="text-sm text-red-400">
             Enter at least 15 minutes.
@@ -641,7 +657,7 @@ export function TimeEntryModal({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" isLoading={isSubmitting}>
+            <Button type="submit" disabled={overLimit} isLoading={isSubmitting}>
               {entry ? 'Update' : 'Save'}
             </Button>
           </div>
