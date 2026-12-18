@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TimeEntryModal } from '@/components/timesheet/TimeEntryModal';
 
 const projects = [
@@ -43,6 +43,10 @@ const projects = [
   },
 ];
 
+const updateEntry = vi.fn();
+const deleteEntry = vi.fn();
+const addEntry = vi.fn();
+
 vi.mock('@/hooks', () => ({
   useProjectsStore: () => ({
     projects,
@@ -52,9 +56,9 @@ vi.mock('@/hooks', () => ({
     selectTask: vi.fn(),
   }),
   useTimeEntriesStore: () => ({
-    addEntry: vi.fn(),
-    updateEntry: vi.fn(),
-    deleteEntry: vi.fn(),
+    addEntry,
+    updateEntry,
+    deleteEntry,
     entries: [],
   }),
   useSettingsStore: () => ({}),
@@ -127,5 +131,51 @@ describe('TimeEntryModal for a new manual entry', () => {
     );
     expect([...customerSelect().options].map((o) => o.value)).toContain('no:C00010');
     expect(customerSelect().value).toBe('');
+  });
+});
+
+describe('Time entry duration', () => {
+  it('explains a zero update and keeps the entry until a valid edit is submitted', async () => {
+    const onClose = vi.fn();
+    render(
+      <TimeEntryModal
+        isOpen
+        onClose={onClose}
+        date="2026-10-06"
+        weekStart={new Date('2026-10-05')}
+        entry={{
+          id: 'line_2026-10-06',
+          date: '2026-10-06',
+          userId: 'teammate',
+          projectId: 'PR00020',
+          taskId: '200',
+          hours: 0.5,
+          isBillable: true,
+          isRunning: false,
+          createdAt: '',
+          updatedAt: '',
+        }}
+      />
+    );
+    const minutes = screen.getByLabelText('Minutes');
+    fireEvent.change(minutes, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('trash icon');
+    expect(minutes).toHaveAccessibleDescription(/Enter at least 15 minutes/);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(updateEntry).not.toHaveBeenCalled();
+    expect(deleteEntry).not.toHaveBeenCalled();
+    fireEvent.change(minutes, { target: { value: '15' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(updateEntry).toHaveBeenCalledWith('line_2026-10-06', { hours: 0.25 });
+  });
+
+  it('explains a blank duration on save without suggesting deletion', () => {
+    open({ key: 'blank', projectCode: 'PR00020', taskCode: '200' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert').textContent).toBe('Enter at least 15 minutes.');
+    expect(addEntry).not.toHaveBeenCalled();
   });
 });
