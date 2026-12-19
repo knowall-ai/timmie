@@ -2183,10 +2183,14 @@ class BusinessCentralClient {
   }
 
   /**
-   * Everyone's timesheets (that the user can see) starting between two dates, inclusive
+   * Visible timesheets, optionally for one resource, starting between two dates, inclusive
    * (YYYY-MM-DD): one request for a whole team's week or month.
    */
-  async getTimeSheetsStartingBetween(fromDate: string, toDate: string): Promise<BCTimeSheet[]> {
+  async getTimeSheetsStartingBetween(
+    fromDate: string,
+    toDate: string,
+    resourceNo?: string
+  ): Promise<BCTimeSheet[]> {
     const extensionInstalled = await this.isExtensionInstalled();
     if (!extensionInstalled) {
       throw new Error(
@@ -2195,7 +2199,8 @@ class BusinessCentralClient {
     }
     const from = this.sanitizeDateInput(fromDate);
     const to = this.sanitizeDateInput(toDate);
-    const filter = `startingDate ge ${from} and startingDate le ${to}`;
+    let filter = `startingDate ge ${from} and startingDate le ${to}`;
+    if (resourceNo) filter += ` and resourceNo eq '${resourceNo.replace(/'/g, "''")}'`;
     return this.customApiFetchAll<BCTimeSheet>(`/timeSheets?$filter=${encodeURIComponent(filter)}`);
   }
 
