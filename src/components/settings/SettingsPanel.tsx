@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { Card } from '@/components/ui';
 import { CompanyBillableTargetSettings } from '@/components/targets';
+import { PurpleIntegration } from './PurpleIntegration';
 import { ConnectedAccountsSettings } from './ConnectedAccountsSettings';
 import { LicenceAccessSettings } from './LicenceAccessSettings';
 import { bcClient } from '@/services/bc/bcClient';
@@ -131,6 +132,7 @@ export function SettingsPanel() {
 
       {/* The user's own GitHub username, for Poppie (Timmie BC Extension 1.21+) */}
       <ConnectedAccountsSettings />
+      <PurpleIntegration key={selectedCompany?.id} />
 
       {/* Company Information */}
       <Card variant="bordered" className="p-6">

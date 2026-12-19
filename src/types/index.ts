@@ -67,6 +67,8 @@ export interface BCResource {
 
 /** Timmie company-wide settings (single record, Timmie BC Extension `thymeSetup` API) */
 export interface BCTimmieSetup {
+  purpleTeamEnabled?: boolean;
+  canEditPurpleTeam?: boolean;
   id: string;
   defaultBillableTargetPercent: number; // 0-100, used for anyone without their own target
   '@odata.etag'?: string;

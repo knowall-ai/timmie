@@ -26,6 +26,7 @@ const connectSources = [
   'https://login.microsoftonline.com',
   'https://graph.microsoft.com',
   bcOrigin,
+  originOf(process.env.NEXT_PUBLIC_PURPLE_URL, 'https://purple.knowall.ai'),
   'https://api.kraken.com',
   'https://api.coinbase.com',
   'https://www.bitstamp.net',

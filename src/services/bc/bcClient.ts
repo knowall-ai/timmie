@@ -604,6 +604,43 @@ class BusinessCentralClient {
     );
   }
 
+  async setPurpleIntegration(current: BCTimmieSetup, enabled: boolean) {
+    if (!current.canEditPurpleTeam || typeof enabled !== 'boolean')
+      throw new Error('Cannot change integration');
+    return this.customApiFetch<BCTimmieSetup>(
+      `/thymeSetup(${requireSystemId(current.id, 'Thyme Setup')})`,
+      {
+        method: 'PATCH',
+        headers: { 'If-Match': requireETag(current['@odata.etag'], 'Thyme Setup') },
+        body: JSON.stringify({ purpleTeamEnabled: enabled }),
+      },
+      this.customApiBaseUrl
+    );
+  }
+
+  async getPurplePolicy(projectId: string) {
+    return this.fetchCustomApi<{
+      purpleTeamPolicy?: 'Off' | 'Investigate' | 'InvestigateAndFix';
+      canEditPurpleTeamPolicy?: boolean;
+      purpleTeamEnabled?: boolean;
+      '@odata.etag'?: string;
+    }>(`/projects(${requireSystemId(projectId, 'project')})`);
+  }
+
+  async savePurplePolicy(
+    projectId: string,
+    purpleTeamPolicy: 'Off' | 'Investigate' | 'InvestigateAndFix',
+    etag: string
+  ) {
+    if (!['Off', 'Investigate', 'InvestigateAndFix'].includes(purpleTeamPolicy))
+      throw new Error('Invalid Purple Team policy');
+    if (!etag || etag === '*') throw new Error('A project version is required');
+    return this.fetchCustomApi<Awaited<ReturnType<typeof this.getPurplePolicy>>>(
+      `/projects(${requireSystemId(projectId, 'project')})`,
+      { method: 'PATCH', headers: { 'If-Match': etag }, body: JSON.stringify({ purpleTeamPolicy }) }
+    );
+  }
+
   async getProject(projectId: string): Promise<BCProject> {
     // One company for the project and the names it's compared with
     const customBase = this.customApiBaseUrl;
