@@ -53,3 +53,16 @@ it('hides the policy and the chart when the integration is off', async () => {
   expect(screen.queryByText('Purple Team')).toBeNull();
   expect(screen.queryByRole('combobox')).toBeNull();
 });
+
+it.each([
+  ['Off', 'Monitoring only. No agent audits'],
+  ['Investigate', 'Fixes require approval.'],
+  ['InvestigateAndFix', 'Pull requests still require review.'],
+])('explains %s alongside the control', async (policy, text) => {
+  client.getPurplePolicy.mockResolvedValue({ ...project, purpleTeamPolicy: policy });
+  render(<PurpleTeamPolicy projectId="p1" />);
+  const select = await screen.findByRole('combobox', { name: 'Purple Team' });
+  expect(document.getElementById(select.getAttribute('aria-describedby')!)?.textContent).toContain(
+    text
+  );
+});
