@@ -67,6 +67,7 @@ export interface BCResource {
 
 /** Timmie company-wide settings (single record, Timmie BC Extension `thymeSetup` API) */
 export interface BCTimmieSetup {
+  purpleTeamUrl?: string;
   purpleTeamEnabled?: boolean;
   canEditPurpleTeam?: boolean;
   id: string;

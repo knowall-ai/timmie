@@ -1,3 +1,4 @@
+import { purpleOrigins } from '@/services/purple';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { AdvisoryChart } from '@/components/projects/AdvisoryChart';
@@ -15,7 +16,7 @@ describe('project CVE report', () => {
     }));
     const get = vi.fn().mockResolvedValue({ ok: true, json: async () => months });
     vi.stubGlobal('fetch', get);
-    render(<AdvisoryChart projectId="demo-id" />);
+    render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
     const bars = await screen.findAllByRole('button');
     expect(bars).toHaveLength(6);
     expect(get.mock.calls[0][0].searchParams.get('project')).toBe('demo-id');
@@ -36,7 +37,7 @@ describe('project CVE report', () => {
       })),
     }));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => months }));
-    render(<AdvisoryChart projectId="demo-id" />);
+    render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
     const bar = await screen.findByRole('button', {
       name: /Jan 26, 4 new CVEs, 1 Critical, 2 High, 1 Low/,
     });
@@ -53,7 +54,7 @@ describe('project CVE report', () => {
   });
   it('keeps unavailable results separate from zero', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403 }));
-    render(<AdvisoryChart projectId="demo-id" />);
+    render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
     await screen.findByText(/history unavailable/);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });

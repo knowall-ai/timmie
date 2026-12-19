@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { purpleOrigins } from '@/services/purple';
 import { parseCompanyPath } from '@/utils/companyPath';
 
 /**
@@ -26,7 +27,7 @@ const connectSources = [
   'https://login.microsoftonline.com',
   'https://graph.microsoft.com',
   bcOrigin,
-  originOf(process.env.NEXT_PUBLIC_PURPLE_URL, 'https://purple.knowall.ai'),
+  ...purpleOrigins,
   'https://api.kraken.com',
   'https://api.coinbase.com',
   'https://www.bitstamp.net',
