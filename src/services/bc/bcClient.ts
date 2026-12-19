@@ -604,6 +604,26 @@ class BusinessCentralClient {
     );
   }
 
+  async getPurplePolicy(projectId: string) {
+    return this.fetchCustomApi<{
+      purpleTeamPolicy?: 'Off' | 'Investigate' | 'InvestigateAndFix';
+      canEditPurpleTeamPolicy?: boolean;
+      '@odata.etag'?: string;
+    }>(`/projects(${requireSystemId(projectId, 'project')})`);
+  }
+
+  async savePurplePolicy(
+    projectId: string,
+    purpleTeamPolicy: 'Off' | 'Investigate' | 'InvestigateAndFix',
+    etag: string
+  ) {
+    if (!etag || etag === '*') throw new Error('A project version is required');
+    return this.fetchCustomApi<Awaited<ReturnType<typeof this.getPurplePolicy>>>(
+      `/projects(${requireSystemId(projectId, 'project')})`,
+      { method: 'PATCH', headers: { 'If-Match': etag }, body: JSON.stringify({ purpleTeamPolicy }) }
+    );
+  }
+
   async getProject(projectId: string): Promise<BCProject> {
     // One company for the project and the names it's compared with
     const customBase = this.customApiBaseUrl;
