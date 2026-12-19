@@ -31,6 +31,12 @@ const label = (month: string) =>
   });
 
 export function AdvisoryChart({ projectId, portal }: { projectId: string; portal: string }) {
+  return (
+    <PortalReport key={JSON.stringify([portal, projectId])} portal={portal} projectId={projectId} />
+  );
+}
+
+function PortalReport({ projectId, portal }: { projectId: string; portal: string }) {
   const [months, setMonths] = useState<Month[] | null>();
   const [active, setActive] = useState<number | null>(null);
   useEffect(() => {

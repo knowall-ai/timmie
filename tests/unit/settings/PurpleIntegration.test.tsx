@@ -1,7 +1,7 @@
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { PurpleIntegration } from '@/components/settings/PurpleIntegration';
-import { trustedPortal } from '@/services/purple';
+import { purpleOrigins, trustedPortal } from '@/services/purple';
 const client = vi.hoisted(() => ({
   companyId: 'company',
   environment: 'sandbox',
@@ -9,7 +9,7 @@ const client = vi.hoisted(() => ({
   setPurpleIntegration: vi.fn(),
 }));
 vi.mock('@/services/bc/bcClient', () => ({ bcClient: client }));
-const portal = 'https://purple.knowall.ai';
+const portal = purpleOrigins[0];
 const setup = { canEditPurpleTeam: true, purpleTeamEnabled: false, purpleTeamUrl: '' };
 const response = {
   service: 'purple-team',
