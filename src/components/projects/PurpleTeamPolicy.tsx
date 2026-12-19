@@ -84,7 +84,7 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
         )}
         {saving && <span role="status">Saving…</span>}
       </label>
-      <AdvisoryChart projectId={projectId} />
+      <AdvisoryChart projectId={projectId} portal={record.purpleTeamUrl ?? ''} />
     </>
   );
 }

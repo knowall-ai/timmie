@@ -7,6 +7,7 @@ import {
   InformationCircleIcon,
   QuestionMarkCircleIcon,
 } from '@heroicons/react/24/outline';
+import { trustedPortal } from '@/services/purple';
 import { bcClient } from '@/services/bc/bcClient';
 
 const levels = {
@@ -29,16 +30,13 @@ const label = (month: string) =>
     timeZone: 'UTC',
   });
 
-export function AdvisoryChart({ projectId }: { projectId: string }) {
+export function AdvisoryChart({ projectId, portal }: { projectId: string; portal: string }) {
   const [months, setMonths] = useState<Month[] | null>();
   const [active, setActive] = useState<number | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
-      const url = new URL(
-        '/api/timmie/advisories',
-        process.env.NEXT_PUBLIC_PURPLE_URL || 'https://purple.knowall.ai'
-      );
+      const url = new URL('/api/timmie/advisories', trustedPortal(portal) ?? '');
       if (url.protocol !== 'https:') throw new Error('HTTPS required');
       url.search = new URLSearchParams({
         project: projectId,
@@ -74,7 +72,7 @@ export function AdvisoryChart({ projectId }: { projectId: string }) {
       if (!controller.signal.aborted) setMonths(null);
     });
     return () => controller.abort();
-  }, [projectId]);
+  }, [projectId, portal]);
   if (!months)
     return (
       <p role="status" className="mt-3 text-sm text-gray-400">

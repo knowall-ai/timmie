@@ -604,7 +604,7 @@ class BusinessCentralClient {
     );
   }
 
-  async setPurpleIntegration(current: BCTimmieSetup, enabled: boolean) {
+  async setPurpleIntegration(current: BCTimmieSetup, enabled: boolean, portal: string) {
     if (!current.canEditPurpleTeam || typeof enabled !== 'boolean')
       throw new Error('Cannot change integration');
     return this.customApiFetch<BCTimmieSetup>(
@@ -612,7 +612,7 @@ class BusinessCentralClient {
       {
         method: 'PATCH',
         headers: { 'If-Match': requireETag(current['@odata.etag'], 'Thyme Setup') },
-        body: JSON.stringify({ purpleTeamEnabled: enabled }),
+        body: JSON.stringify({ purpleTeamUrl: portal, purpleTeamEnabled: enabled }),
       },
       this.customApiBaseUrl
     );
@@ -622,6 +622,7 @@ class BusinessCentralClient {
     return this.fetchCustomApi<{
       purpleTeamPolicy?: 'Off' | 'Investigate' | 'InvestigateAndFix';
       canEditPurpleTeamPolicy?: boolean;
+      purpleTeamUrl?: string;
       purpleTeamEnabled?: boolean;
       '@odata.etag'?: string;
     }>(`/projects(${requireSystemId(projectId, 'project')})`);
