@@ -27,6 +27,30 @@ describe('project CVE report', () => {
     fireEvent.keyDown(bars[1], { key: 'Escape' });
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
+  it('stacks severity counts in legend order and announces the breakdown', async () => {
+    const months = Array.from({ length: 6 }, (_, i) => ({
+      month: '2026-0' + (i + 1),
+      advisories: ['low', 'critical', 'high', 'high'].map((severity, j) => ({
+        id: 'CVE-2026-' + (9000 + j),
+        severity,
+      })),
+    }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => months }));
+    render(<AdvisoryChart projectId="demo-id" />);
+    const bar = await screen.findByRole('button', {
+      name: /Jan 26, 4 new CVEs, 1 Critical, 2 High, 1 Low/,
+    });
+    const segments = Array.from(bar.querySelectorAll('span > span'));
+    expect(segments.map((s) => s.className)).toEqual(['bg-red-400', 'bg-orange-400', 'bg-sky-400']);
+    expect(segments.map((s) => (s as HTMLElement).style.flexGrow)).toEqual(['1', '2', '1']);
+    expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
+      'Critical',
+      'High',
+      'Medium',
+      'Low',
+      'Unscored',
+    ]);
+  });
   it('keeps unavailable results separate from zero', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403 }));
     render(<AdvisoryChart projectId="demo-id" />);

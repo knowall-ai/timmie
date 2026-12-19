@@ -10,12 +10,14 @@ import {
 import { bcClient } from '@/services/bc/bcClient';
 
 const levels = {
-  critical: [ExclamationTriangleIcon, 'text-red-400', 'Critical'],
-  high: [ExclamationCircleIcon, 'text-orange-400', 'High'],
-  medium: [ExclamationTriangleIcon, 'text-amber-300', 'Medium'],
-  low: [InformationCircleIcon, 'text-sky-400', 'Low'],
-  none: [QuestionMarkCircleIcon, 'text-gray-400', 'Unscored'],
+  critical: [ExclamationTriangleIcon, 'text-red-400', 'Critical', 'bg-red-400'],
+  high: [ExclamationCircleIcon, 'text-orange-400', 'High', 'bg-orange-400'],
+  medium: [ExclamationTriangleIcon, 'text-amber-300', 'Medium', 'bg-amber-300'],
+  low: [InformationCircleIcon, 'text-sky-400', 'Low', 'bg-sky-400'],
+  none: [QuestionMarkCircleIcon, 'text-gray-400', 'Unscored', 'bg-gray-400'],
 } as const;
+const severities = Object.keys(levels) as (keyof typeof levels)[];
+
 interface Month {
   month: string;
   advisories: null | { id: string; severity: keyof typeof levels }[];
@@ -107,6 +109,13 @@ export function AdvisoryChart({ projectId }: { projectId: string }) {
           </div>
           {months.map(({ month, advisories }, i) => {
             const count = advisories?.length ?? 0;
+            const segments = severities
+              .map((severity) => ({
+                severity,
+                count: advisories?.filter((a) => a.severity === severity).length ?? 0,
+              }))
+              .filter((segment) => segment.count > 0);
+            const breakdown = segments.map((s) => s.count + ' ' + levels[s.severity][2]).join(', ');
             return (
               <div
                 key={month}
@@ -118,7 +127,11 @@ export function AdvisoryChart({ projectId }: { projectId: string }) {
                   className="flex h-full w-full items-end justify-center focus-visible:outline-lime-400"
                   type="button"
                   aria-label={
-                    label(month) + ', ' + (advisories ? count + ' new CVEs' : 'no history')
+                    label(month) +
+                    ', ' +
+                    (advisories
+                      ? count + ' new CVEs' + (breakdown ? ', ' + breakdown : '')
+                      : 'no history')
                   }
                   aria-expanded={active === i}
                   onFocus={() => setActive(i)}
@@ -130,9 +143,18 @@ export function AdvisoryChart({ projectId }: { projectId: string }) {
                 >
                   {count ? (
                     <span
-                      className="bg-timmie-600 group-hover:bg-timmie-500 w-3/5 max-w-10 rounded-t"
+                      aria-hidden="true"
+                      className="flex w-3/5 max-w-10 flex-col overflow-hidden rounded-t group-hover:brightness-110"
                       style={{ height: (count / (step * 4)) * 100 + '%' }}
-                    />
+                    >
+                      {segments.map((segment) => (
+                        <span
+                          key={segment.severity}
+                          className={levels[segment.severity][3]}
+                          style={{ flex: segment.count }}
+                        />
+                      ))}
+                    </span>
                   ) : (
                     <span className="mb-1 text-xs text-gray-400">{advisories ? '0' : '—'}</span>
                   )}
@@ -172,6 +194,20 @@ export function AdvisoryChart({ projectId }: { projectId: string }) {
           </span>
         ))}
       </div>
+      <ul
+        aria-label="Severity"
+        className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-gray-300"
+      >
+        {severities.map((severity) => {
+          const [, , title, fill] = levels[severity];
+          return (
+            <li key={severity} className="flex items-center gap-1.5">
+              <span aria-hidden="true" className={'size-2.5 rounded-sm ' + fill} />
+              {title}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
