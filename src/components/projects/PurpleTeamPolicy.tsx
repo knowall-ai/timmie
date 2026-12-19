@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { bcClient } from '@/services/bc/bcClient';
+import { AdvisoryChart } from './AdvisoryChart';
 import { activeCompanyKey } from '@/hooks/companyScope';
 
 const policies = {
@@ -58,28 +59,32 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
         Purple Team setting unavailable. Refresh the project to check it.
       </p>
     );
+  if (!record?.purpleTeamEnabled) return null;
   const value = record?.purpleTeamPolicy;
   if (!value || !Object.prototype.hasOwnProperty.call(policies, value)) return null;
   return (
-    <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-gray-400 print:hidden">
-      Purple Team
-      {record.canEditPurpleTeamPolicy && record['@odata.etag'] ? (
-        <select
-          className="rounded-md border border-gray-600 bg-gray-800 px-3 py-1.5 text-white disabled:opacity-60"
-          value={value}
-          disabled={saving}
-          onChange={(event) => void save(event.target.value as Policy)}
-        >
-          {Object.entries(policies).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <span className="text-white">{policies[value]}</span>
-      )}
-      {saving && <span role="status">Saving…</span>}
-    </label>
+    <>
+      <label className="border-dark-700 mt-4 flex flex-wrap items-center gap-3 border-t pt-4 text-sm font-medium text-white print:hidden">
+        Purple Team
+        {record.canEditPurpleTeamPolicy && record['@odata.etag'] ? (
+          <select
+            className="border-dark-600 bg-dark-700 rounded-md border px-3 py-1.5 text-white disabled:opacity-60"
+            value={value}
+            disabled={saving}
+            onChange={(event) => void save(event.target.value as Policy)}
+          >
+            {Object.entries(policies).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="text-white">{policies[value]}</span>
+        )}
+        {saving && <span role="status">Saving…</span>}
+      </label>
+      <AdvisoryChart projectId={projectId} />
+    </>
   );
 }

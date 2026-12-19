@@ -26,7 +26,6 @@ import {
   getBCJobUrl,
 } from '@/utils';
 import type { BillingMode } from '@/services/bc/projectDetailsService';
-import { PurpleTeamPolicy } from './PurpleTeamPolicy';
 import { ProjectStatusNote } from './ProjectStatusNote';
 
 /**
@@ -386,7 +385,6 @@ export function ProjectHeader() {
                 {endDatePassed && <span className="sr-only"> ({endDatePassed})</span>}
               </div>
             </div>
-            <PurpleTeamPolicy key={project.id} projectId={project.id} />
             {/* Where things stand: the latest of the project's Notes in Business Central */}
             <ProjectStatusNote jobNo={project.code} />
           </div>

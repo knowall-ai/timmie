@@ -4,7 +4,12 @@ import { PurpleTeamPolicy } from '@/components/projects/PurpleTeamPolicy';
 
 const client = vi.hoisted(() => ({ getPurplePolicy: vi.fn(), savePurplePolicy: vi.fn() }));
 vi.mock('@/services/bc/bcClient', () => ({ bcClient: client }));
-const project = { purpleTeamPolicy: 'Off', canEditPurpleTeamPolicy: true, '@odata.etag': 'v1' };
+const project = {
+  purpleTeamEnabled: true,
+  purpleTeamPolicy: 'Off',
+  canEditPurpleTeamPolicy: true,
+  '@odata.etag': 'v1',
+};
 beforeEach(() => {
   vi.resetAllMocks();
   client.getPurplePolicy.mockResolvedValue(project);
@@ -38,4 +43,13 @@ describe('Purple Team project setting', () => {
     await screen.findByRole('alert');
     expect(screen.queryByRole('combobox')).toBeNull();
   });
+});
+it('hides the policy and the chart when the integration is off', async () => {
+  client.getPurplePolicy.mockResolvedValue({ ...project, purpleTeamEnabled: false });
+  const { act } = await import('@testing-library/react');
+  await act(async () => {
+    render(<PurpleTeamPolicy projectId="p2" />);
+  });
+  expect(screen.queryByText('Purple Team')).toBeNull();
+  expect(screen.queryByRole('combobox')).toBeNull();
 });
