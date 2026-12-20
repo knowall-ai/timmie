@@ -18,7 +18,7 @@ export default function MonthlyReportPage() {
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
   return (
     <Layout>
-      <div className="mx-auto max-w-5xl space-y-5">
+      <div className="mx-auto max-w-5xl space-y-5 print:max-w-none">
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
           <Link href={toHref('/reports')} className="text-dark-300 text-sm hover:text-white">
             ← Reports
@@ -50,7 +50,7 @@ export default function MonthlyReportPage() {
               <ChevronRightIcon className="size-5" />
             </button>
           </div>
-          <PrintButton />
+          <PrintButton label="Print / Save as PDF" />
         </div>
         {account && (
           <MonthlyReport
