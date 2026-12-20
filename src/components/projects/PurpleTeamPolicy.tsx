@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useId } from 'react';
 import { bcClient } from '@/services/bc/bcClient';
 import { AdvisoryChart } from './AdvisoryChart';
 import { activeCompanyKey } from '@/hooks/companyScope';
@@ -13,7 +13,16 @@ const policies = {
 
 type Policy = keyof typeof policies;
 
+const descriptions: Record<Policy, string> = {
+  Off: 'Monitoring only. No agent audits, investigations, retests or fixes.',
+  Investigate:
+    'Allows weekly audits, investigations and retests within budget. Fixes require approval.',
+  InvestigateAndFix:
+    'Allows weekly audits, investigations, retests and eligible fixes within budget. Pull requests still require review.',
+};
+
 export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
+  const descriptionId = useId();
   const [record, setRecord] = useState<Awaited<ReturnType<typeof bcClient.getPurplePolicy>>>();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -68,6 +77,7 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
         Purple Team
         {record.canEditPurpleTeamPolicy && record['@odata.etag'] ? (
           <select
+            aria-describedby={descriptionId}
             className="border-dark-600 bg-dark-700 rounded-md border px-3 py-1.5 text-white disabled:opacity-60"
             value={value}
             disabled={saving}
@@ -84,6 +94,9 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
         )}
         {saving && <span role="status">Saving…</span>}
       </label>
+      <p id={descriptionId} className="text-dark-300 mt-2 text-sm print:hidden" aria-live="polite">
+        {descriptions[value]}
+      </p>
       <AdvisoryChart projectId={projectId} portal={record.purpleTeamUrl ?? ''} />
     </>
   );
