@@ -621,6 +621,7 @@ class BusinessCentralClient {
   async getPurplePolicy(projectId: string) {
     return this.fetchCustomApi<{
       purpleTeamPolicy?: 'Off' | 'Investigate' | 'InvestigateAndFix';
+      purpleTeamFixSeverity?: 'Inherit' | 'Critical' | 'High' | 'Medium' | 'Low';
       canEditPurpleTeamPolicy?: boolean;
       purpleTeamUrl?: string;
       purpleTeamEnabled?: boolean;
@@ -631,14 +632,27 @@ class BusinessCentralClient {
   async savePurplePolicy(
     projectId: string,
     purpleTeamPolicy: 'Off' | 'Investigate' | 'InvestigateAndFix',
-    etag: string
+    etag: string,
+    purpleTeamFixSeverity?: 'Inherit' | 'Critical' | 'High' | 'Medium' | 'Low'
   ) {
     if (!['Off', 'Investigate', 'InvestigateAndFix'].includes(purpleTeamPolicy))
       throw new Error('Invalid Purple Team policy');
+    if (
+      purpleTeamFixSeverity !== undefined &&
+      (purpleTeamPolicy !== 'InvestigateAndFix' ||
+        !['Inherit', 'Critical', 'High', 'Medium', 'Low'].includes(purpleTeamFixSeverity))
+    )
+      throw new Error('Invalid fix severity');
     if (!etag || etag === '*') throw new Error('A project version is required');
     return this.fetchCustomApi<Awaited<ReturnType<typeof this.getPurplePolicy>>>(
       `/projects(${requireSystemId(projectId, 'project')})`,
-      { method: 'PATCH', headers: { 'If-Match': etag }, body: JSON.stringify({ purpleTeamPolicy }) }
+      {
+        method: 'PATCH',
+        headers: { 'If-Match': etag },
+        body: JSON.stringify(
+          purpleTeamFixSeverity === undefined ? { purpleTeamPolicy } : { purpleTeamFixSeverity }
+        ),
+      }
     );
   }
 

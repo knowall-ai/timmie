@@ -66,3 +66,33 @@ it.each([
     text
   );
 });
+
+it('changes the automatic fix threshold against the current project version', async () => {
+  const fix = {
+    ...project,
+    purpleTeamPolicy: 'InvestigateAndFix',
+    purpleTeamFixSeverity: 'Inherit',
+  };
+  client.getPurplePolicy.mockResolvedValue(fix);
+  client.savePurplePolicy.mockResolvedValue({
+    ...fix,
+    purpleTeamFixSeverity: 'High',
+    '@odata.etag': 'v2',
+  });
+  render(<PurpleTeamPolicy projectId="p1" />);
+  fireEvent.change(await screen.findByLabelText('Minimum severity for automatic fixes'), {
+    target: { value: 'High' },
+  });
+  expect(client.savePurplePolicy).toHaveBeenCalledWith('p1', 'InvestigateAndFix', 'v1', 'High');
+  await screen.findByRole('option', { selected: true, name: 'High and above' });
+});
+it('keeps automatic thresholds hidden for investigation only', async () => {
+  client.getPurplePolicy.mockResolvedValue({
+    ...project,
+    purpleTeamPolicy: 'Investigate',
+    purpleTeamFixSeverity: 'Low',
+  });
+  render(<PurpleTeamPolicy projectId="p1" />);
+  await screen.findByLabelText('Purple Team');
+  expect(screen.queryByLabelText('Minimum severity for automatic fixes')).toBeNull();
+});
