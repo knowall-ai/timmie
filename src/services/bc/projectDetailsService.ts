@@ -113,6 +113,7 @@ export interface ProjectAnalytics {
 }
 
 interface WeeklyDataPoint {
+  agentHours?: number;
   week: string; // ISO week format: "2024-W01"
   hours: number; // Total hours
   approvedHours: number; // Hours from Approved timesheets
@@ -139,6 +140,7 @@ interface TaskBreakdownItem extends StatusHours {
   unitPrice?: number; // Unit price from Resource Card or Job Planning Lines
   teamMembers?: (StatusHours & {
     resourceNo: string;
+    isAgent?: boolean;
     name: string;
     unitPrice?: number;
   })[];
@@ -146,6 +148,7 @@ interface TaskBreakdownItem extends StatusHours {
 
 interface TeamBreakdownItem extends StatusHours {
   resourceNo: string;
+  isAgent?: boolean;
   name: string;
   unitPrice?: number; // Unit price for this resource from Resource Card or Job Planning Lines
   tasks?: (StatusHours & {
@@ -451,16 +454,18 @@ export const projectDetailsService = {
     // Weekly data aggregation - track approved vs pending hours
     const weeklyMap = new Map<
       string,
-      { total: number; approved: number; pending: number; unsubmitted: number }
+      { total: number; approved: number; pending: number; unsubmitted: number; agents: number }
     >();
     for (const entry of timeEntries) {
       const current = weeklyMap.get(entry.weekStart) || {
+        agents: 0,
         total: 0,
         approved: 0,
         pending: 0,
         unsubmitted: 0,
       };
       current.total += entry.hours;
+      if (resourcesByNumber.get(entry.resourceNo)?.isAgent) current.agents += entry.hours;
       // Approved status = approved hours, everything else (Open, Submitted) = pending
       if (entry.status === 'Approved') {
         current.approved += entry.hours;
@@ -476,11 +481,12 @@ export const projectDetailsService = {
     const sortedWeeks = Array.from(weeklyMap.keys()).sort();
     let cumulative = 0;
     let weeklyData: WeeklyDataPoint[] = sortedWeeks.map((week) => {
-      const data = weeklyMap.get(week) || { total: 0, approved: 0, pending: 0, unsubmitted: 0 };
+      const data = weeklyMap.get(week)!;
       cumulative += data.total;
       return {
         week,
         hours: data.total,
+        agentHours: data.agents,
         approvedHours: data.approved,
         pendingHours: data.pending,
         unsubmittedHours: data.unsubmitted,
@@ -830,6 +836,7 @@ export const projectDetailsService = {
           .map(([resourceNo, t]) => ({
             resourceNo,
             name: nameByResource.get(resourceNo) ?? resourceNo,
+            isAgent: resourcesByNumber.get(resourceNo)?.isAgent,
             ...toStatusHours(t, postedFor(taskNo, resourceNo, t)),
             unitPrice: unitPriceByResource.get(resourceNo),
           }))
@@ -841,6 +848,7 @@ export const projectDetailsService = {
       .map(([resourceNo, data]) => ({
         resourceNo,
         name: data.name,
+        isAgent: resourcesByNumber.get(resourceNo)?.isAgent,
         ...toStatusHours(
           data.status,
           [...data.tasks].reduce((sum, [taskNo, t]) => sum + postedFor(taskNo, resourceNo, t), 0)

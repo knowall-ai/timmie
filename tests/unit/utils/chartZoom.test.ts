@@ -9,7 +9,6 @@ import {
   getMaxMonthLabels,
   getMonthLabels,
   getNavStep,
-  getPointMarkerSize,
   getWeekStart,
   getWholeProjectWindow,
   isoWeekToDate,
@@ -224,13 +223,5 @@ describe('month labels', () => {
       'Oct 2026',
       'Jan 2027',
     ]);
-  });
-});
-
-describe('getPointMarkerSize', () => {
-  it('shrinks the markers, then hides them, as the window widens', () => {
-    expect(getPointMarkerSize(26)).toBe('normal');
-    expect(getPointMarkerSize(52)).toBe('small');
-    expect(getPointMarkerSize(104)).toBe('none');
   });
 });

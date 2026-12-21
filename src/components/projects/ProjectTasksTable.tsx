@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, Fragment } from 'react';
+import { AgentTag } from '../ui/AgentTag';
 import Link from 'next/link';
 import { flushSync } from 'react-dom';
 import { format, parseISO } from 'date-fns';
@@ -491,6 +492,7 @@ interface TaskBreakdownItem extends StatusRow {
   description: string;
   teamMembers?: (StatusRow & {
     resourceNo: string;
+    isAgent?: boolean;
     name: string;
   })[];
 }
@@ -659,6 +661,7 @@ function TaskBreakdownTable({
                           size="sm"
                         />
                         <span className="text-sm text-gray-400">{member.name}</span>
+                        {member.isAgent && <AgentTag />}
                         <a
                           href={getBCResourceUrl(member.resourceNo, companyName)}
                           target="_blank"
@@ -696,6 +699,7 @@ function TaskBreakdownTable({
 
 interface TeamBreakdownItem extends StatusRow {
   resourceNo: string;
+  isAgent?: boolean;
   name: string;
   tasks?: (StatusRow & {
     taskNo: string;
@@ -781,6 +785,7 @@ function TeamBreakdownTable({
                         size="md"
                       />
                       <span className="text-white">{item.name}</span>
+                      {item.isAgent && <AgentTag />}
                       <a
                         href={getBCResourceUrl(item.resourceNo, companyName)}
                         target="_blank"

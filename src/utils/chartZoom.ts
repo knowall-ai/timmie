@@ -172,10 +172,3 @@ export function getMonthLabels(weekDates: Date[], monthStep: number): (string | 
     return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
   });
 }
-
-/** Point markers on the Spend vs Budget line: full size, small, or only on hover/this week */
-export function getPointMarkerSize(weeks: number): 'normal' | 'small' | 'none' {
-  if (weeks <= 26) return 'normal';
-  if (weeks <= 52) return 'small';
-  return 'none';
-}

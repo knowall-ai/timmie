@@ -1,5 +1,6 @@
 'use client';
 
+import { AgentTag } from '../ui/AgentTag';
 import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import {
@@ -45,6 +46,7 @@ import {
  * capacity of 0 is listed but not counted (`weekly.excluded`): no completion or target.
  */
 export interface TeamTableRow {
+  isAgent?: boolean;
   id: string;
   /** Resource code/number from BC */
   number: string;
@@ -352,6 +354,7 @@ export function TeamTable({
                         ) : (
                           member.name
                         )}
+                        {member.isAgent && <AgentTag />}
                         {member.isCurrentUser && <span className="text-brand">(you)</span>}
                         {licenceTags?.[member.id] && (
                           <LicenceTagButton tag={licenceTags[member.id]} name={member.name} />

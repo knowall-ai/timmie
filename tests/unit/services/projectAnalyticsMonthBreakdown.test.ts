@@ -83,3 +83,18 @@ describe('project analytics by month', () => {
     }
   });
 });
+
+it('classifies the time sheet resource and keeps the same total', async () => {
+  const people = await projectDetailsService.getProjectAnalytics('PR00010');
+  expect(people.weeklyData.every((d) => d.agentHours === 0)).toBe(true);
+  client.getResources.mockResolvedValue([
+    { number: 'R0010', name: 'Contoso Person', isAgent: true },
+  ]);
+  const agents = await projectDetailsService.getProjectAnalytics('PR00010');
+  expect(agents.hoursSpent).toBe(people.hoursSpent);
+  expect(agents.weeklyData.reduce((sum, d) => sum + (d.agentHours ?? 0), 0)).toBe(
+    people.hoursSpent
+  );
+  expect(agents.teamBreakdown[0].isAgent).toBe(true);
+  expect(agents.taskBreakdown[0].teamMembers?.[0].isAgent).toBe(true);
+});

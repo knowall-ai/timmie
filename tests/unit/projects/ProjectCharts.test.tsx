@@ -35,11 +35,21 @@ const weeklyData = [3, 2, 1, 0].map((weeksAgo, i) => ({
   cumulative: 8 * (i + 1),
 }));
 
-function setup(hiddenKpis: string[], startDate?: string) {
+function setup(hiddenKpis: string[], startDate?: string, withAgents = false, withPlan = false) {
   useProjectDetailsStore.setState({
-    project: { id: 'p1', number: 'PR001', name: 'Contoso Website', isInternal: false, startDate },
+    project: {
+      id: 'p1',
+      number: 'PR001',
+      name: 'Contoso Website',
+      isInternal: false,
+      startDate,
+      endDate: withPlan ? format(subWeeks(new Date(), -1), 'yyyy-MM-dd') : undefined,
+    },
     analytics: {
-      weeklyData,
+      weeklyData: [
+        ...weeklyData.map((w, i) => ({ ...w, agentHours: withAgents && i === 0 ? 4 : 0 })),
+        ...(withPlan ? [{ week: isoWeek(-1), hours: 0, plannedHours: 8, cumulative: 32 }] : []),
+      ],
       hoursSpent: 32,
       hoursPlanned: 80,
       estimateHours: 80,
@@ -62,6 +72,39 @@ const chooseUnit = (label: string) =>
 describe('Spend vs Budget chart with hidden figures', () => {
   beforeEach(() => {
     useProjectDetailsStore.setState({ hiddenKpis: [...DEFAULT_HIDDEN_KPIS] });
+  });
+
+  it('stacks agent effort below the total and carries it through later weeks', () => {
+    setup([], undefined, true);
+    expect(screen.getByText('Agents')).toBeTruthy();
+    expect(screen.getByText('People')).toBeTruthy();
+    expect(screen.getByTestId('spend-people-band')).toBeInTheDocument();
+    const edge = screen
+      .getByTestId('spend-agent-band')
+      .getAttribute('points')!
+      .split(' ')
+      .slice(-6, -2)
+      .map((p) => p.split(',')[1]);
+    expect(new Set(edge).size).toBe(1);
+    expect(Number(edge[0])).toBeLessThan(100);
+    chooseUnit('£');
+    expect(screen.getByText('Agents')).toBeTruthy();
+  });
+
+  it('shows agent effort without budget legend entries when Estimate is hidden', () => {
+    setup(['Estimate'], format(subWeeks(new Date(), 3), 'yyyy-MM-dd'), true, true);
+    expect(screen.getByText('Agents')).toBeInTheDocument();
+    expect(screen.queryByText('Estimate')).toBeNull();
+    expect(screen.queryByText('On track')).toBeNull();
+    expect(screen.queryByText(/at completion/)).toBeNull();
+    expect(screen.queryByText(/Budget:/)).toBeNull();
+  });
+
+  it('hides agent details with actual effort', () => {
+    setup(['Time Spent'], undefined, true);
+    expect(screen.queryByText('Agents')).toBeNull();
+    expect(screen.queryByTestId('spend-agent-band')).toBeNull();
+    expect(screen.queryByTestId('spend-people-band')).toBeNull();
   });
 
   it('draws the £ chart when Billable Price is visible', () => {
@@ -124,8 +167,10 @@ describe('Chart time range', () => {
     useProjectDetailsStore.setState({ hiddenKpis: [...DEFAULT_HIDDEN_KPIS] });
   });
 
-  it('defaults to 6M and scrolls further at 1Y', () => {
+  it('opens Spend on All and scrolls further at 1Y', () => {
     setup([...DEFAULT_HIDDEN_KPIS]);
+    expect(pressed()).toBe('All');
+    fireEvent.click(screen.getByRole('button', { name: '6 months' }));
     expect(pressed()).toBe('6M');
     expect(screen.getByRole('button', { name: 'Previous week' })).toBeTruthy();
 
@@ -185,10 +230,29 @@ describe('Chart time range', () => {
     );
   });
 
-  it('keeps the range when switching chart views', () => {
+  it('defaults to All when returning to Spend and keeps the range on unit changes', () => {
     setup([...DEFAULT_HIDDEN_KPIS]);
     fireEvent.click(screen.getByRole('button', { name: '3 months' }));
     fireEvent.click(screen.getByRole('button', { name: 'Days per Week' }));
     expect(pressed()).toBe('3M');
+    fireEvent.click(screen.getByRole('button', { name: 'Spend vs Budget' }));
+    expect(pressed()).toBe('All');
+    fireEvent.click(screen.getByRole('button', { name: '6 months' }));
+    chooseUnit('£');
+    expect(pressed()).toBe('6M');
   });
+});
+
+it('shows a single point only while hovering in every spend range', () => {
+  setup([], undefined, true);
+  for (const label of ['3M', '6M', '1Y', 'All']) {
+    fireEvent.click(screen.getByText(label));
+    expect(screen.queryByTestId('spend-hover-point')).toBeNull();
+    const week = document.querySelector('[data-week="' + isoWeek(0) + '"]')!;
+    fireEvent.mouseEnter(week);
+    expect(screen.getByTestId('spend-hover-point')).toBeTruthy();
+    expect(screen.getByText(/Agents: 0.5d/)).toBeTruthy();
+    fireEvent.mouseLeave(week.parentElement!);
+    expect(screen.queryByTestId('spend-hover-point')).toBeNull();
+  }
 });
