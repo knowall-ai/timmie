@@ -9,7 +9,7 @@ company, resource and month. Business Central determines the visible timesheets.
 A resource unavailable in Team shows an error.
 
 ----
-< Reports                < December 2026 >    Print / Save as PDF
+< Reports   Person [My report v]   < December 2026 >    Print / Save as PDF
 
 (Photo)  Monthly report for Name                                  (80% dial)
          December 2026                         Target 80%
@@ -23,6 +23,9 @@ Timesheet no.     40h expected · Balanced
 [Approved]        Show days
 ----
 
+The Person selector switches between eligible team members and keeps the selected month.
+Choose My report to return to your own figures from Reports. Team links keep the selected resource in the URL.
+Business Central controls which timesheets you can read. The selector is omitted from printouts.
 The month picker reloads the report. Show days expands a single timesheet.
 On narrow screens the hours sit below the dates and dial.
 A missing profile picture falls back to a profile icon beside the person's name.

@@ -8,6 +8,7 @@ import { addMonths, format, startOfMonth } from 'date-fns';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { Layout } from '@/components/layout';
 import { MonthlyReport } from '@/components/reports/MonthlyReport';
+import { ReportPersonPicker } from './ReportPersonPicker';
 import { PrintButton } from '@/components/reports/PrintButton';
 import { useCompanyPath, useCompanyStore } from '@/hooks';
 import { useAuth, useProfilePhoto } from '@/services/auth';
@@ -20,10 +21,16 @@ export function MonthlyReportPage({ teamView = false }: { teamView?: boolean }) 
   const toHref = useCompanyPath();
   const { account, isAuthenticated } = useAuth();
   const search = useSearchParams();
-  const resourceNo = search.get(RESOURCE_PARAM) ?? undefined;
-
-  const { photoUrl } = useProfilePhoto(isAuthenticated && !teamView);
   const company = useCompanyStore((state) => state.companyVersion);
+  const scope = JSON.stringify([company, account?.username]);
+  const [choice, setChoice] = useState<{ scope: string; number: string }>();
+  const resourceNo = teamView
+    ? (search.get(RESOURCE_PARAM) ?? undefined)
+    : choice?.scope === scope
+      ? choice.number
+      : undefined;
+
+  const { photoUrl } = useProfilePhoto(isAuthenticated && resourceNo === undefined);
   // Personal reports retain local month selection. Only Team links carry selectors.
   const [personalMonth, setPersonalMonth] = useState(() =>
     format(startOfMonth(new Date()), 'yyyy-MM')
@@ -48,6 +55,15 @@ export function MonthlyReportPage({ teamView = false }: { teamView?: boolean }) 
       </Layout>
     );
   }
+  function selectPerson(number: string) {
+    if (!teamView) {
+      setChoice(number ? { scope, number } : undefined);
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set(RESOURCE_PARAM, number);
+    window.history.replaceState(null, '', url);
+  }
   function setMonth(value: string) {
     if (!validMonth.test(value)) return;
     if (!teamView) {
@@ -68,6 +84,15 @@ export function MonthlyReportPage({ teamView = false }: { teamView?: boolean }) 
           >
             ← {teamView ? 'Team' : 'Reports'}
           </Link>
+          {account && (
+            <ReportPersonPicker
+              key={scope}
+              username={account.username}
+              resourceNo={resourceNo}
+              teamView={teamView}
+              onChange={selectPerson}
+            />
+          )}
           <div className="flex items-center gap-2">
             <button
               aria-label="Previous month"
