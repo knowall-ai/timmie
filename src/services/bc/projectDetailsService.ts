@@ -541,7 +541,7 @@ export const projectDetailsService = {
       // Planned absence isn't budgeted work, so it's left out of budget maths on
       // non-internal projects (internal ones have no budget; their plan is kept as is)
       let planningLines = allPlanningLines;
-      if (!isInternal && allPlanningLines.length > 0) {
+      if (allPlanningLines.length > 0) {
         try {
           const jobTasks = await bcClient.getJobTasks(projectNumber);
           for (const task of jobTasks) jobTaskDescriptions.set(task.jobTaskNo, task.description);
@@ -892,7 +892,7 @@ export const projectDetailsService = {
         nameByResource.set(resourceNo, resourcesByNumber.get(resourceNo)?.name || resourceNo);
       }
       if (!descriptionByTask.has(taskNo)) {
-        descriptionByTask.set(taskNo, jobTaskDescriptions.get(taskNo) || 'Unknown Task');
+        descriptionByTask.set(taskNo, jobTaskDescriptions.get(taskNo) || taskNo || 'Unknown Task');
       }
       let task = taskMap.get(taskNo);
       if (!task) {

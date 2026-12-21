@@ -234,4 +234,14 @@ describe('project analytics Planned column', () => {
       expect.objectContaining({ month: '2026-10', hours: 4, futurePlannedHours: 0 }),
     ]);
   });
+  it('names planned-only internal tasks and falls back to their codes', async () => {
+    client.getJobPlanningLines.mockResolvedValue([planLine('200', 'R0010', '2026-10-26', 5)]);
+    client.getJobTasks
+      .mockResolvedValueOnce([{ jobTaskNo: '200', description: 'Build' }])
+      .mockRejectedValueOnce(new Error('offline'));
+    for (const description of ['Build', '200']) {
+      const a = await projectDetailsService.getProjectAnalytics('PR00010', true);
+      expect(a.taskBreakdown.find((t) => t.taskNo === '200')?.description).toBe(description);
+    }
+  });
 });
