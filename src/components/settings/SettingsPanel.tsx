@@ -7,6 +7,7 @@ import { CompanyBillableTargetSettings } from '@/components/targets';
 import { PurpleIntegration } from './PurpleIntegration';
 import { ConnectedAccountsSettings } from './ConnectedAccountsSettings';
 import { LicenceAccessSettings } from './LicenceAccessSettings';
+import { AgentSettings } from './AgentSettings';
 import { bcClient } from '@/services/bc/bcClient';
 import { useAuth, useProfilePhoto } from '@/services/auth';
 import { useCompanyStore, useSettingsStore } from '@/hooks';
@@ -130,7 +131,7 @@ export function SettingsPanel() {
         </div>
       </Card>
 
-      {/* The user's own GitHub username, for Poppie (Timmie BC Extension 1.21+) */}
+      {/* The user's own GitHub username, for the agent (Timmie BC Extension 1.21+) */}
       <section aria-label="Connections" className="space-y-3 [&:has(>h2:only-child)]:hidden">
         <h2 className="text-lg font-semibold text-white">Connections</h2>
         <ConnectedAccountsSettings />
@@ -274,6 +275,8 @@ export function SettingsPanel() {
 
       {/* Company default billable target (hidden on older Timmie BC Extensions) */}
       <CompanyBillableTargetSettings />
+
+      <AgentSettings />
 
       <LicenceAccessSettings />
 

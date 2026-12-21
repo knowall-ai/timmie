@@ -10,9 +10,9 @@ vi.mock('@/services/auth/resourceIdentity', () => ({
   resolveResourceIdentity: async () => ({ photoUrl: null }),
 }));
 vi.mock('@/components/review', () => ({
-  PoppieReviewPanel: () => null,
-  PoppieVerdictChip: () => null,
-  PoppieLineNotesPopover: () => null,
+  AgentReviewPanel: () => null,
+  AgentVerdictChip: () => null,
+  AgentLineNotesPopover: () => null,
 }));
 
 import { ApprovalCard } from '@/components/approvals/ApprovalCard';
