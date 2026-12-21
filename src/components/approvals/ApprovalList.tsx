@@ -2,6 +2,10 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
+import { useRouter } from 'next/navigation';
+import { useCompanyPath } from '@/hooks/useCompanyPath';
+import { activeCompanyKey } from '@/hooks/companyScope';
+import { RESOURCE_PARAM } from '@/utils/teammateParam';
 import { format, parseISO } from 'date-fns';
 import {
   CheckIcon,
@@ -41,6 +45,8 @@ const photoKey = (ts: BCTimeSheet) =>
   `${ts.resourceName ?? ts.resourceNo}|${ts.resourceEmail ?? ''}`.toLowerCase();
 
 export function ApprovalList() {
+  const router = useRouter();
+  const toHref = useCompanyPath();
   const { selectedCompany, companyVersion } = useCompanyStore();
   const { account } = useAuth();
   const emailDomain = account?.username?.split('@')[1] || '';
@@ -74,6 +80,7 @@ export function ApprovalList() {
     clearFilters,
     approveTimeSheet,
     rejectTimeSheet,
+    reopenTimeSheet,
     deleteTimeSheet,
     checkApprovalPermission,
   } = useApprovalStore();
@@ -410,6 +417,26 @@ export function ApprovalList() {
     [rejectTimeSheet, expandedId, pendingApprovals]
   );
 
+  const handleReopen = useCallback(
+    async (timeSheet: BCTimeSheet) => {
+      const companyKey = activeCompanyKey();
+      const params = new URLSearchParams({
+        week: timeSheet.startingDate,
+        [RESOURCE_PARAM]: timeSheet.resourceNo,
+      });
+      const editHref = toHref(`/time?${params.toString()}`);
+      const success = await reopenTimeSheet(timeSheet.id);
+      if (activeCompanyKey() !== companyKey) return;
+      if (success) {
+        toast.success('Timesheet reopened. Make your changes, then submit it for approval.');
+        router.push(editHref);
+      } else {
+        toast.error(useApprovalStore.getState().error || 'Failed to reopen timesheet');
+      }
+    },
+    [reopenTimeSheet, router, toHref]
+  );
+
   const handleDelete = useCallback(
     async (timeSheetId: string, etag: string) => {
       // Find the timesheet to get employee name for better error messages
@@ -591,6 +618,7 @@ export function ApprovalList() {
                     onToggleExpand={() => handleToggleExpand(timeSheet)}
                     onApprove={(comment) => handleApprove(timeSheet.id, comment)}
                     onReject={(comment) => handleReject(timeSheet.id, comment)}
+                    onReopen={() => handleReopen(timeSheet)}
                     onDelete={
                       timeSheet['@odata.etag']
                         ? () => handleDelete(timeSheet.id, timeSheet['@odata.etag']!)

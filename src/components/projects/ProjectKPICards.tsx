@@ -7,6 +7,7 @@ import { Card, Modal, StageBar, StageLegend, getStageSegments } from '@/componen
 import type { StageSegment } from '@/components/ui';
 import {
   cn,
+  formatProjectDays,
   getBCJobPlanningLinesUrl,
   getBCJobLedgerEntriesUrl,
   describeFinishVsEndDate,
@@ -122,13 +123,6 @@ function formatPlanDate(ymd: string): string {
   });
 }
 
-// Format hours with days equivalent
-function formatHoursWithDays(hours: number, hoursPerDay: number): string {
-  const days = hours / hoursPerDay;
-  if (hours === 0) return '0h (0d)';
-  return `${hours.toFixed(1)}h (${days.toFixed(1)}d)`;
-}
-
 // Icon for a price card in the given currency; banknotes for currencies without one
 function currencyIcon(currencyCode: string): typeof BanknotesIcon {
   if (currencyCode === 'GBP') return CurrencyPoundIcon;
@@ -231,7 +225,7 @@ export function ProjectKPICards() {
     },
     'Time Spent': {
       title: 'Time Spent',
-      description: `Total hours logged in timesheets for this project${hasEstimate ? ', shown against the Estimate' : ''}. Hours are split by stage: Unsubmitted (Open timesheets), Submitted (awaiting approval), Approved (awaiting "Post Time Sheets" in BC) and Posted (recorded as posted on the timesheet). Days = hours ÷ ${hoursPerDayLabel}.`,
+      description: `Total time logged in timesheets for this project${hasEstimate ? ', shown against the Estimate' : ''}. Days are split by stage: Unsubmitted (Open timesheets), Submitted (awaiting approval), Approved (awaiting "Post Time Sheets" in BC) and Posted (recorded as posted on the timesheet). Days = hours ÷ ${hoursPerDayLabel}.`,
       formula: 'Posted + Approved + Submitted + Unsubmitted = Time Spent',
       source: 'BC API: /timeSheetDetails → quantity',
     },
@@ -297,7 +291,7 @@ export function ProjectKPICards() {
   }[] = [
     {
       label: 'Estimate',
-      value: hasEstimate ? formatHoursWithDays(estimateHours, hoursPerDay) : 'N/A',
+      value: hasEstimate ? formatProjectDays(estimateHours, hoursPerDay) : 'N/A',
       subLabel: hasEstimate ? 'Quoted on Billable lines' : 'No estimate on Billable lines',
       resources: analytics?.estimateByResource,
       icon: CalendarDaysIcon,
@@ -305,9 +299,9 @@ export function ProjectKPICards() {
     },
     {
       label: 'Time Spent',
-      value: formatHoursWithDays(hoursSpent, hoursPerDay),
+      value: formatProjectDays(hoursSpent, hoursPerDay),
       subLabel: hasEstimate
-        ? `${percentOfEstimate}% of ${formatHoursWithDays(estimateHours, hoursPerDay)} estimate`
+        ? `${percentOfEstimate}% of ${formatProjectDays(estimateHours, hoursPerDay)} estimate`
         : 'From timesheets',
       subLabelColor: percentOfEstimate > 100 ? 'text-red-400' : undefined,
       icon: ClockIcon,
@@ -316,7 +310,7 @@ export function ProjectKPICards() {
     },
     {
       label: 'Planned',
-      value: formatHoursWithDays(futurePlannedHours, hoursPerDay),
+      value: formatProjectDays(futurePlannedHours, hoursPerDay),
       subLabel: 'Still to do, from next week',
       resources: analytics?.futurePlannedByResource,
       icon: CalendarDaysIcon,
@@ -324,14 +318,14 @@ export function ProjectKPICards() {
     },
     {
       label: 'Forecast',
-      value: formatHoursWithDays(forecastHours, hoursPerDay),
+      value: formatProjectDays(forecastHours, hoursPerDay),
       subLabel: !hasEstimate
         ? 'Spent + planned'
         : onEstimate
           ? 'On estimate'
           : forecastVsEstimate > 0
-            ? `▲ ${formatHoursWithDays(forecastVsEstimate, hoursPerDay)} over estimate`
-            : `▼ ${formatHoursWithDays(-forecastVsEstimate, hoursPerDay)} under estimate`,
+            ? `▲ ${formatProjectDays(forecastVsEstimate, hoursPerDay)} over estimate`
+            : `▼ ${formatProjectDays(-forecastVsEstimate, hoursPerDay)} under estimate`,
       icon: ClockIcon,
       color:
         hasEstimate && forecastVsEstimate > 0 && !onEstimate ? 'text-red-400' : 'text-green-400',
@@ -543,7 +537,7 @@ export function ProjectKPICards() {
                           <div key={res.resourceNo} className="flex justify-between gap-2">
                             <span className="truncate">{res.name}</span>
                             <span className="shrink-0">
-                              {formatHoursWithDays(res.hours, hoursPerDay)}
+                              {formatProjectDays(res.hours, hoursPerDay)}
                             </span>
                           </div>
                         ))}
@@ -564,6 +558,7 @@ export function ProjectKPICards() {
                       <>
                         {/* Stacked bar against the estimate (or total spent, if over or no estimate) */}
                         <StageBar
+                          formatHours={(hours) => formatProjectDays(hours, hoursPerDay)}
                           segments={kpi.segments}
                           max={Math.max(estimateHours, hoursSpent, 1)}
                           estimate={estimateHours}
@@ -571,7 +566,7 @@ export function ProjectKPICards() {
                         />
                         <StageLegend
                           segments={kpi.segments}
-                          formatHours={(hours) => formatHoursWithDays(hours, hoursPerDay)}
+                          formatHours={(hours) => formatProjectDays(hours, hoursPerDay)}
                           className="mt-1.5"
                         />
                       </>
@@ -704,7 +699,6 @@ export function ProjectKPICards() {
               <thead>
                 <tr className="border-dark-600 border-b text-left text-xs text-gray-500">
                   <th className="py-2 font-medium">Resource</th>
-                  <th className="py-2 text-right font-medium">Hours</th>
                   <th className="py-2 text-right font-medium">Days</th>
                   <th className="py-2 text-right font-medium">Share</th>
                 </tr>
@@ -718,8 +712,7 @@ export function ProjectKPICards() {
                         <span className="ml-2 text-xs text-gray-500">{res.resourceNo}</span>
                       )}
                     </td>
-                    <td className="py-2 text-right">{res.hours.toFixed(1)}h</td>
-                    <td className="py-2 text-right">{(res.hours / hoursPerDay).toFixed(1)}d</td>
+                    <td className="py-2 text-right">{formatProjectDays(res.hours, hoursPerDay)}</td>
                     <td className="py-2 text-right text-gray-500">
                       {total > 0 ? Math.round((res.hours / total) * 100) : 0}%
                     </td>
@@ -729,8 +722,7 @@ export function ProjectKPICards() {
               <tfoot>
                 <tr className="font-medium text-white">
                   <td className="py-2">Total</td>
-                  <td className="py-2 text-right">{total.toFixed(1)}h</td>
-                  <td className="py-2 text-right">{(total / hoursPerDay).toFixed(1)}d</td>
+                  <td className="py-2 text-right">{formatProjectDays(total, hoursPerDay)}</td>
                   <td />
                 </tr>
               </tfoot>

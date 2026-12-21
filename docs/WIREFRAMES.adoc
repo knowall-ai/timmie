@@ -1,0 +1,36 @@
+= Timmie wireframes
+
+== My monthly report
+
+From Reports, choose *My monthly report* to review your own timesheets.
+
+----
+< Reports                < December 2026 >              Print
+
+(Photo)  Name                                  (80% dial)
+         December 2026                         Target 80%
+         Billable hours / worked hours
+
+Billable days     Sick days     Holiday days     Other leave days
+
+Weekly timesheets                                3 of 5 approved
+30 Nov – 6 Dec    Mon  Tue  Wed  Thu  Fri  Sat  Sun    (88% dial)
+Timesheet no.     8h   8h   8h   8h   8h   –    –
+[Approved]        40h worked · 35h billable · 5h non-billable
+                  40h expected · Balanced
+----
+
+The month picker reloads the report. Print also supports saving a PDF.
+On narrow screens the dial sits below the hours.
+A missing profile picture falls back to initials.
+The report distinguishes loading, missing resource, empty month and retryable errors.
+
+Weekly figures include grey dates outside the month. Monthly billability divides
+in-month billable hours by in-month worked hours. Days are hour equivalents using
+the resource's working day. The dial uses the Team target bands.
+
+Internal tasks beginning with “Absence” and Business Central absence lines count as leave.
+Use “Absence - Holiday”, “Absence - Sickness” or “Absence - General leave”.
+Leave reduces weekly expected hours and stays out of worked hours.
+The weekly difference is informational and has no payroll effect.
+These leave adjustments apply only to this personal report.

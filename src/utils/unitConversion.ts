@@ -276,3 +276,23 @@ export function sumEstimateHours(
     )
     .reduce((sum, line) => sum + convertToHours(line.number, line.quantity, uomConversionMap), 0);
 }
+
+/** Use the first non-default working day among the project's resources. */
+export function projectHoursPerDay(lines: BCJobPlanningLine[], units: UOMConversionMap): number {
+  for (const line of lines) {
+    if (line.type !== 'Resource' || isAiResource(line.number)) continue;
+    const rate = getResourceHoursPerDay(line.number, units);
+    if (rate && rate !== DEFAULT_HOURS_PER_DAY) return rate;
+  }
+  return DEFAULT_HOURS_PER_DAY;
+}
+
+export function projectDays(hours: number, hoursPerDay = DEFAULT_HOURS_PER_DAY): number {
+  return hours / (hoursPerDay || DEFAULT_HOURS_PER_DAY);
+}
+
+export function formatProjectDays(hours: number, hoursPerDay?: number): string {
+  const days = projectDays(hours, hoursPerDay);
+  if (days !== 0 && Math.abs(days) < 0.05) return days < 0 ? '−<0.1d' : '<0.1d';
+  return days.toFixed(1) + 'd';
+}

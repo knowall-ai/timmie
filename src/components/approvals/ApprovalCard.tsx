@@ -12,6 +12,7 @@ import {
   UserIcon,
   CalendarDaysIcon,
   TrashIcon,
+  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import { Card, Button } from '@/components/ui';
 import { BillableTargetBadge } from '@/components/targets';
@@ -41,6 +42,7 @@ import {
   DATE_FORMAT_DAY_SHORT,
 } from '@/utils';
 import type { BillableTarget } from '@/utils';
+import { getProjectCustomerName } from '@/utils/projectCustomer';
 import { buildWeekDailyHours, isOverDailyHours } from './dailyHours';
 
 interface ApprovalCardProps {
@@ -56,6 +58,7 @@ interface ApprovalCardProps {
   onApprove: (comment?: string) => void;
   onReject: (comment: string) => void;
   onDelete?: () => void;
+  onReopen?: () => void;
   /** Hide person name when grouped by person (shown in group header) */
   hidePerson?: boolean;
   /** Hide week dates when grouped by week (shown in group header) */
@@ -80,6 +83,7 @@ export function ApprovalCard({
   onApprove,
   onReject,
   onDelete,
+  onReopen,
   hidePerson,
   hideWeek,
   resourceEmail,
@@ -370,6 +374,22 @@ export function ApprovalCard({
           </div>
         )}
 
+        {timeSheet.canApprove === true &&
+          getTimesheetDisplayStatus(timeSheet) === 'Approved' &&
+          onReopen && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isAnyProcessing || isProcessing}
+              isLoading={isProcessing}
+              onClick={onReopen}
+              title="Reopen this timesheet and open it for correction, then submit it again for approval"
+            >
+              <ArrowPathIcon className="mr-1 h-4 w-4" />
+              Reopen to correct
+            </Button>
+          )}
+
         {/* Expand button */}
         <button
           onClick={onToggleExpand}
@@ -473,6 +493,11 @@ export function ApprovalCard({
                           <span className="bg-dark-700 text-dark-300 rounded px-1.5 py-0.5 font-mono text-xs">
                             {line.jobNo}
                           </span>
+                          {jobsCache[line.jobNo] && (
+                            <span className="text-dark-300 break-words">
+                              {getProjectCustomerName(jobsCache[line.jobNo])}
+                            </span>
+                          )}
                           <Link
                             href={toHref(`/projects/${encodeURIComponent(line.jobNo)}`)}
                             className="hover:text-timmie-400 truncate font-medium hover:underline"

@@ -33,15 +33,10 @@ const HOLD_REPEAT_INTERVAL = 100; // Speed of repeat
 
 type ChartView = 'weekly' | 'progress';
 
-// Units for the Spend vs Budget chart. Effort (hours/days) shows no money, so the chart
+// Units for the Spend vs Budget chart. Effort (days) shows no money, so the chart
 // can go in a PDF for a customer without exposing internal costs.
-type SpendUnit = 'hours' | 'days' | 'cost';
+type SpendUnit = 'days' | 'cost';
 const SPEND_UNITS: { value: SpendUnit; label: string; title: string }[] = [
-  {
-    value: 'hours',
-    label: 'Hours',
-    title: 'Effort in hours against the quoted estimate (or the Plan if there is no estimate)',
-  },
   {
     value: 'days',
     label: 'Days',
@@ -120,23 +115,22 @@ export function ProjectCharts() {
   } = useProjectDetailsStore();
   // £ mode is customer-facing (selling rates vs Billable Price), so it follows that card's eye
   const showBillablePrice = !hiddenKpis.includes('Billable Price');
-  // ...and the Time Budgeted / Time Spent eyes in effort (hours/days) mode
+  // ...and the Time Budgeted / Time Spent eyes in effort (days) mode
   // The effort budget is the Estimate card's figure, so it follows that card's eye
   const showTimeBudgeted = !hiddenKpis.includes('Estimate');
   const showTimeSpent = !hiddenKpis.includes('Time Spent');
   const [selectedChartView, setChartView] = useState<ChartView>('weekly');
-  // Internal projects have no budget, so there's no Spend vs Budget chart: only Hours per Week
+  // Internal projects have no budget, so there's no Spend vs Budget chart: only Days per Week
   const isInternal = !!project?.isInternal;
   const chartView: ChartView = isInternal ? 'weekly' : selectedChartView;
   // Days by default: effort is the safe view to share, and matches how projects are planned
   const [spendUnit, setSpendUnit] = useState<SpendUnit>('days');
-  // Hours per Week can show hours or days (no money there)
-  const [weeklyUnit, setWeeklyUnit] = useState<'hours' | 'days'>('hours');
+
   // Weeks back from the current week (negative = scrolled into the future)
   const [offsetWeeks, setOffsetWeeks] = useState(0);
 
   // Furthest forward the charts can scroll: the later of the project end date and the
-  // last week with any data (e.g. future planned hours), so upcoming work is visible
+  // last week with any data (e.g. future planned days), so upcoming work is visible
   const weeklyData = useMemo(() => analytics?.weeklyData ?? [], [analytics]);
   const projectEndDate = project?.endDate;
   const projectStartDate = project?.startDate;
@@ -274,7 +268,7 @@ export function ProjectCharts() {
                 : 'bg-dark-600 text-gray-400 hover:text-white'
             )}
           >
-            Hours per Week
+            Days per Week
           </button>
           {!isInternal && (
             <button
@@ -289,39 +283,33 @@ export function ProjectCharts() {
               Spend vs Budget
             </button>
           )}
-          {/* Unit toggle: Hours | Days for Hours per Week; Hours | Days | £ for Spend vs Budget
-              (effort shows no money; £ uses customer-facing selling rates, never internal cost) */}
-          <div
-            className="border-dark-600 ml-2 flex overflow-hidden rounded-lg border"
-            role="group"
-            aria-label={chartView === 'progress' ? 'Spend vs Budget units' : 'Hours per Week units'}
-          >
-            {SPEND_UNITS.filter((u) => chartView === 'progress' || u.value !== 'cost').map((u) => {
-              const selected = (chartView === 'progress' ? spendUnit : weeklyUnit) === u.value;
-              return (
-                <button
-                  key={u.value}
-                  onClick={() =>
-                    chartView === 'progress'
-                      ? setSpendUnit(u.value)
-                      : setWeeklyUnit(u.value as 'hours' | 'days')
-                  }
-                  title={
-                    chartView === 'progress' ? u.title : `Show ${u.label.toLowerCase()} per week`
-                  }
-                  aria-pressed={selected}
-                  className={cn(
-                    'px-3 py-2 text-sm font-medium transition-colors',
-                    selected
-                      ? 'bg-dark-500 text-white'
-                      : 'bg-dark-700 text-gray-400 hover:text-white'
-                  )}
-                >
-                  {u.value === 'cost' ? getCurrencySymbol(projectCurrencyCode) : u.label}
-                </button>
-              );
-            })}
-          </div>
+          {chartView === 'progress' && (
+            <div
+              className="border-dark-600 ml-2 flex overflow-hidden rounded-lg border"
+              role="group"
+              aria-label="Spend vs Budget units"
+            >
+              {SPEND_UNITS.map((u) => {
+                const selected = spendUnit === u.value;
+                return (
+                  <button
+                    key={u.value}
+                    onClick={() => setSpendUnit(u.value)}
+                    title={u.title}
+                    aria-pressed={selected}
+                    className={cn(
+                      'px-3 py-2 text-sm font-medium transition-colors',
+                      selected
+                        ? 'bg-dark-500 text-white'
+                        : 'bg-dark-700 text-gray-400 hover:text-white'
+                    )}
+                  >
+                    {u.value === 'cost' ? getCurrencySymbol(projectCurrencyCode) : u.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
         {/* Time range and navigation - hidden in print */}
         <div className="flex flex-wrap items-center gap-3 print:hidden">
@@ -335,7 +323,7 @@ export function ProjectCharts() {
               const selected =
                 (isWholeProject ? 'all' : range === 'all' ? DEFAULT_CHART_RANGE : range) ===
                 r.value;
-              // All needs project dates or hours to fit
+              // All needs project dates or time to fit
               const unavailable = r.value === 'all' && !wholeProjectWindow;
               return (
                 <button
@@ -352,7 +340,7 @@ export function ProjectCharts() {
                   disabled={unavailable}
                   aria-pressed={selected}
                   aria-label={r.ariaLabel}
-                  title={unavailable ? 'No project dates or hours to fit' : r.title}
+                  title={unavailable ? 'No project dates or time to fit' : r.title}
                   className={cn(
                     'px-3 py-2 text-sm font-medium transition-colors',
                     unavailable
@@ -426,14 +414,11 @@ export function ProjectCharts() {
 
       {/* Chart area - the selected chart on screen; both charts in print/PDF */}
       <div className={cn(chartView !== 'weekly' && 'hidden print:block')}>
-        <PrintChartTitle>
-          {weeklyUnit === 'days' ? 'Days per Week' : 'Hours per Week'}
-        </PrintChartTitle>
+        <PrintChartTitle>Days per Week</PrintChartTitle>
         <WeeklyBarChart
           data={weeklyData}
           weeksToShow={chartWindow.weeks}
           offsetWeeks={chartWindow.offsetWeeks}
-          unit={weeklyUnit}
           hoursPerDay={analytics?.hoursPerDay ?? 8}
         />
       </div>
@@ -640,21 +625,14 @@ interface WeeklyBarChartProps {
   data: WeeklyDataPoint[];
   weeksToShow: number;
   offsetWeeks: number;
-  unit: 'hours' | 'days';
+
   hoursPerDay: number;
 }
 
-function WeeklyBarChart({
-  data,
-  weeksToShow,
-  offsetWeeks,
-  unit,
-  hoursPerDay,
-}: WeeklyBarChartProps) {
+function WeeklyBarChart({ data, weeksToShow, offsetWeeks, hoursPerDay }: WeeklyBarChartProps) {
   // Values are stored in hours; days = hours ÷ the project's hours per day
-  const unitRate = unit === 'days' ? 1 / (hoursPerDay || 8) : 1;
-  const formatEffort = (hours: number) =>
-    `${(hours * unitRate).toFixed(1)}${unit === 'days' ? 'd' : 'h'}`;
+  const unitRate = 1 / (hoursPerDay || 8);
+  const formatEffort = (hours: number) => `${(hours * unitRate).toFixed(1)}d`;
   const [hoveredWeek, setHoveredWeek] = useState<string | null>(null);
 
   const displayData = useMemo(
@@ -684,9 +662,9 @@ function WeeklyBarChart({
     // Consider both actual hours and planned hours for the max
     const max = Math.max(...data.map((d) => Math.max(d.hours, d.plannedHours || 0)), 0);
     // Nice ticks in the chosen unit; bar heights stay in hours, scaled by the same top
-    const scale = getNiceScale(max * unitRate, unit === 'days' ? 1 : 5);
+    const scale = getNiceScale(max * unitRate, 1);
     return { top: scale.top / unitRate, ticks: scale.ticks };
-  }, [data, unitRate, unit]);
+  }, [data, unitRate]);
 
   const currentWeekIndex = displayData.findIndex((d) => d.isCurrentWeek);
 
@@ -696,10 +674,7 @@ function WeeklyBarChart({
         {/* Y-axis */}
         <div className="flex w-10 flex-col justify-between pr-2 text-right text-xs text-gray-500">
           {yAxisLabels.map((label) => (
-            <span key={label}>
-              {label}
-              {unit === 'days' ? 'd' : ''}
-            </span>
+            <span key={label}>{label}d</span>
           ))}
         </div>
 
@@ -850,7 +825,7 @@ function WeeklyBarChart({
                         </div>
                       )}
                       {point.hours === 0 && point.plannedHours === 0 && (
-                        <div className="text-gray-400">No hours</div>
+                        <div className="text-gray-400">No time</div>
                       )}
                       {point.isCurrentWeek && <div className="text-timmie-400">This week</div>}
                     </div>
@@ -1015,7 +990,7 @@ function ProgressLineChart({
   const formatValue = (value: number) => {
     if (unit === 'cost') return formatCurrencyShort(value, currencyCode);
     const rounded = Math.round(value * 10) / 10;
-    return `${rounded.toLocaleString('en-GB')}${unit === 'hours' ? 'h' : 'd'}`;
+    return `${rounded.toLocaleString('en-GB')}d`;
   };
   // Tracked by week, not index, so changing the range can't leave it pointing past the data
   const [hoveredPointWeek, setHoveredPointWeek] = useState<string | null>(null);
@@ -1049,9 +1024,9 @@ function ProgressLineChart({
     budgetHours,
   ]);
   // Value per hour in the chosen unit; the rest of the chart works in that unit
-  const effortRate = unit === 'hours' ? 1 : 1 / (hoursPerDay || 8);
+  const effortRate = 1 / (hoursPerDay || 8);
   const avgCostRate = isCost ? priceRate : effortRate;
-  // Budget in the chosen unit: Billable Price of the estimate (£) or its time (hours/days)
+  // Budget in the chosen unit: Billable Price of the estimate (£) or its time (days)
   const budgetValue = isCost ? billableResourcePrice : budgetHours * effortRate;
 
   // Forecast cumulative hours for future weeks: hours spent to date plus the planned
@@ -1127,9 +1102,9 @@ function ProgressLineChart({
     const maxCumulativeCost =
       showActual && avgCostRate !== null ? maxCumulativeHours * avgCostRate : 0;
     const max = Math.max(maxCumulativeCost, forecastAtCompletion, budgetValue * 1.1); // Add 10% buffer above budget
-    // Minimum axis height: £500, 5 hours or 1 day
-    return getNiceScale(max, isCost ? 500 : unit === 'hours' ? 5 : 1);
-  }, [data, avgCostRate, forecastAtCompletion, budgetValue, showActual, isCost, unit]);
+    // Minimum axis height: £500, 1 day
+    return getNiceScale(max, isCost ? 500 : 1);
+  }, [data, avgCostRate, forecastAtCompletion, budgetValue, showActual, isCost]);
 
   // On-track line: straight from 0 on the project start date to the full budget on the end
   // date, so spend above it is ahead of plan and below it is behind. Uses the same equal
@@ -1407,23 +1382,23 @@ function ProgressLineChart({
                 })}
               </div>
               <div className="border-dark-500 mt-1 border-t pt-1">
-                {/* Hours follow the Time Spent eye in every unit */}
+                {/* Days follow the Time Spent eye in every unit */}
                 {showTimeSpent && (
                   <div className="text-gray-400">
                     {(
-                      displayDataWithCost[hoveredIndex].forecastHours ??
-                      displayDataWithCost[hoveredIndex].cumulative
+                      (displayDataWithCost[hoveredIndex].forecastHours ??
+                        displayDataWithCost[hoveredIndex].cumulative) * effortRate
                     ).toFixed(1)}{' '}
-                    hours{displayDataWithCost[hoveredIndex].isFuture ? ' (forecast)' : ''}
+                    days{displayDataWithCost[hoveredIndex].isFuture ? ' (forecast)' : ''}
                   </div>
                 )}
                 {showActual &&
                   avgCostRate !== null &&
-                  unit !== 'hours' &&
+                  isCost &&
                   (displayDataWithCost[hoveredIndex].isFuture ? (
                     <div className="text-sky-400">
                       ~{formatValue(pointCost(displayDataWithCost[hoveredIndex]))} forecast (incl.
-                      planned hours)
+                      planned days)
                     </div>
                   ) : (
                     <div className="text-timmie-400">

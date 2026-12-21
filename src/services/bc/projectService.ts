@@ -4,9 +4,13 @@ import type { Project, Task, BCProject, BCJobTask, BCJobPlanningLine } from '@/t
 import { compareProjectsByName } from '@/utils/projectSort';
 import { getProjectCustomer, getProjectCustomerName } from '@/utils/projectCustomer';
 import {
+  projectHoursPerDay,
   buildUOMConversionMap,
   collectProjectTimeRows,
   emptyStageHours,
+  formatDate,
+  getNextWeek,
+  getWeekStart,
   getAbsenceTaskNos,
   getBillingModeFromLines,
   getStageHoursByProject,
@@ -21,9 +25,11 @@ import {
 
 /** A project's figures for the Projects list, worked out as on the project page */
 export interface ProjectFigures {
+  hoursPerDay: number;
   timeByStage: StageHours; // Time Spent, split by timesheet stage
   estimateHours: number; // Quoted on Billable Resource lines: the budget
   plannedHours: number; // On Budget Resource lines (the Plan)
+  futurePlannedHours?: number;
   billingMode: BillingMode;
 }
 
@@ -263,7 +269,7 @@ export const projectService = {
       bcClient.getTimeSheetsFrom(),
       bcClient.getAllJobTimeSheetLines(),
       bcClient.getAllJobTimeSheetDetails(),
-      bcClient.getAllJobPlanningLines().catch(() => []),
+      bcClient.getAllJobPlanningLines().catch(() => undefined),
       bcClient.getResourceUnitsOfMeasure(),
     ]);
 
@@ -283,7 +289,8 @@ export const projectService = {
     // non-internal projects (internal ones have no budget; their plan is kept as is)
     const uomConversionMap = buildUOMConversionMap(uoms);
     const linesByProject = new Map<string, BCJobPlanningLine[]>();
-    for (const line of planningLines) {
+    const nextMonday = formatDate(getNextWeek(getWeekStart()));
+    for (const line of planningLines ?? []) {
       const lines = linesByProject.get(line.jobNo) ?? [];
       lines.push(line);
       linesByProject.set(line.jobNo, lines);
@@ -300,9 +307,17 @@ export const projectService = {
         isInternal
       );
       figures.set(project.code, {
+        hoursPerDay: projectHoursPerDay(lines, uomConversionMap),
         timeByStage: stagesByProject.get(project.code) ?? emptyStageHours(),
         estimateHours: sumEstimateHours(lines, uomConversionMap),
         plannedHours: sumPlannedHours(lines, uomConversionMap),
+        // As on the project page, only allocations from next week count.
+        futurePlannedHours: planningLines
+          ? sumPlannedHours(
+              lines.filter((line) => line.planningDate >= nextMonday),
+              uomConversionMap
+            )
+          : undefined,
         billingMode: getBillingModeFromLines(lines),
       });
     }

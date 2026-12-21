@@ -139,7 +139,7 @@ describe('TimeEntryCell entry details', () => {
   });
 
   it('editable: a click still opens the edit form, and hover still shows the details', () => {
-    const { card, onEditEntry } = renderCell();
+    const { card, onEditEntry } = renderCell({ entries: [entry({ lineStatus: 'Open' })] });
     expect(card).toHaveAccessibleName(/^Edit /);
 
     fireEvent.mouseEnter(card);
@@ -152,13 +152,13 @@ describe('TimeEntryCell entry details', () => {
   });
 
   it('editable: Enter opens the edit form', () => {
-    const { card, onEditEntry } = renderCell();
+    const { card, onEditEntry } = renderCell({ entries: [entry({ lineStatus: 'Open' })] });
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onEditEntry).toHaveBeenCalledTimes(1);
   });
 
   it('hides the details while an entry is dragged', () => {
-    const { card } = renderCell();
+    const { card } = renderCell({ entries: [entry({ lineStatus: 'Open' })] });
     fireEvent.mouseEnter(card);
     act(() => vi.advanceTimersByTime(ENTRY_DETAILS_HOVER_DELAY_MS));
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
@@ -214,5 +214,14 @@ describe('computePopoverPosition', () => {
     const position = computePopoverPosition(anchor, popover, viewport);
     expect(position.placement).toBe('top');
     expect(position.top).toBe(700 - 6 - 200);
+  });
+});
+
+describe('TimeEntryCell on an editable timesheet', () => {
+  it("shows an approved line's entry read-only, while the day can still take new time", async () => {
+    const { card, onEditEntry } = renderCell({ entries: [entry({ lineStatus: 'Approved' })] });
+    fireEvent.click(card);
+    expect(onEditEntry).not.toHaveBeenCalled();
+    expect(card.getAttribute('draggable')).not.toBe('true');
   });
 });

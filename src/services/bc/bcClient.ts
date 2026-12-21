@@ -1,4 +1,5 @@
 import { migrateLegacyStorageKey } from '@/utils/legacyStorage';
+import { requireProjectNoteText } from '@/utils/projectNotes';
 import { getBCAccessToken } from '../auth';
 import { isReauthRequiredError } from '../auth/reauthErrors';
 import { ExtensionNotInstalledError } from './timeEntryService';
@@ -605,6 +606,58 @@ class BusinessCentralClient {
     ]);
     return response.value.map((project) =>
       withBillToIsCompany(normalizeBCProject(project), companyNames)
+    );
+  }
+
+  async setPurpleIntegration(current: BCTimmieSetup, enabled: boolean, portal: string) {
+    if (!current.canEditPurpleTeam || typeof enabled !== 'boolean')
+      throw new Error('Cannot change integration');
+    return this.customApiFetch<BCTimmieSetup>(
+      `/thymeSetup(${requireSystemId(current.id, 'Thyme Setup')})`,
+      {
+        method: 'PATCH',
+        headers: { 'If-Match': requireETag(current['@odata.etag'], 'Thyme Setup') },
+        body: JSON.stringify({ purpleTeamUrl: portal, purpleTeamEnabled: enabled }),
+      },
+      this.customApiBaseUrl
+    );
+  }
+
+  async getPurplePolicy(projectId: string) {
+    return this.fetchCustomApi<{
+      purpleTeamPolicy?: 'Off' | 'Investigate' | 'InvestigateAndFix';
+      purpleTeamFixSeverity?: 'Inherit' | 'Critical' | 'High' | 'Medium' | 'Low';
+      canEditPurpleTeamPolicy?: boolean;
+      purpleTeamUrl?: string;
+      purpleTeamEnabled?: boolean;
+      '@odata.etag'?: string;
+    }>(`/projects(${requireSystemId(projectId, 'project')})`);
+  }
+
+  async savePurplePolicy(
+    projectId: string,
+    purpleTeamPolicy: 'Off' | 'Investigate' | 'InvestigateAndFix',
+    etag: string,
+    purpleTeamFixSeverity?: 'Inherit' | 'Critical' | 'High' | 'Medium' | 'Low'
+  ) {
+    if (!['Off', 'Investigate', 'InvestigateAndFix'].includes(purpleTeamPolicy))
+      throw new Error('Invalid Purple Team policy');
+    if (
+      purpleTeamFixSeverity !== undefined &&
+      (purpleTeamPolicy !== 'InvestigateAndFix' ||
+        !['Inherit', 'Critical', 'High', 'Medium', 'Low'].includes(purpleTeamFixSeverity))
+    )
+      throw new Error('Invalid fix severity');
+    if (!etag || etag === '*') throw new Error('A project version is required');
+    return this.fetchCustomApi<Awaited<ReturnType<typeof this.getPurplePolicy>>>(
+      `/projects(${requireSystemId(projectId, 'project')})`,
+      {
+        method: 'PATCH',
+        headers: { 'If-Match': etag },
+        body: JSON.stringify(
+          purpleTeamFixSeverity === undefined ? { purpleTeamPolicy } : { purpleTeamFixSeverity }
+        ),
+      }
     );
   }
 
@@ -1803,7 +1856,19 @@ class BusinessCentralClient {
   async addProjectNote(jobNo: string, note: string): Promise<BCProjectNote> {
     return this.customApiFetch<BCProjectNote>('/projectNotes', {
       method: 'POST',
-      body: JSON.stringify({ jobNo, note }),
+      body: JSON.stringify({ jobNo, note: requireProjectNoteText(note) }),
+    });
+  }
+
+  /** Replaces the text of a note the signed-in user wrote, e.g. to fix a typo; its date stays */
+  async updateProjectNote(id: number, note: string): Promise<BCProjectNote> {
+    // A Record Link ID: a whole number, so nothing else ends up in the URL
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`Invalid project note id: ${id}`);
+    return this.customApiFetch<BCProjectNote>(`/projectNotes(${id})`, {
+      method: 'PATCH',
+      // Notes are read per request, so they carry no ETag
+      headers: { 'If-Match': '*' },
+      body: JSON.stringify({ note: requireProjectNoteText(note) }),
     });
   }
 
@@ -2177,10 +2242,14 @@ class BusinessCentralClient {
   }
 
   /**
-   * Everyone's timesheets (that the user can see) starting between two dates, inclusive
+   * Visible timesheets, optionally for one resource, starting between two dates, inclusive
    * (YYYY-MM-DD): one request for a whole team's week or month.
    */
-  async getTimeSheetsStartingBetween(fromDate: string, toDate: string): Promise<BCTimeSheet[]> {
+  async getTimeSheetsStartingBetween(
+    fromDate: string,
+    toDate: string,
+    resourceNo?: string
+  ): Promise<BCTimeSheet[]> {
     const extensionInstalled = await this.isExtensionInstalled();
     if (!extensionInstalled) {
       throw new Error(
@@ -2189,7 +2258,8 @@ class BusinessCentralClient {
     }
     const from = this.sanitizeDateInput(fromDate);
     const to = this.sanitizeDateInput(toDate);
-    const filter = `startingDate ge ${from} and startingDate le ${to}`;
+    let filter = `startingDate ge ${from} and startingDate le ${to}`;
+    if (resourceNo) filter += ` and resourceNo eq '${resourceNo.replace(/'/g, "''")}'`;
     return this.customApiFetchAll<BCTimeSheet>(`/timeSheets?$filter=${encodeURIComponent(filter)}`);
   }
 
@@ -2543,10 +2613,7 @@ class BusinessCentralClient {
 
     const escapedNo = timeSheetNo.replace(/'/g, "''");
     const filter = encodeURIComponent(`timeSheetNo eq '${escapedNo}'`);
-    const response = await this.customApiFetch<PaginatedResponse<BCTimeSheetDetail>>(
-      `/timeSheetDetails?$filter=${filter}`
-    );
-    return response.value;
+    return this.customApiFetchAll<BCTimeSheetDetail>(`/timeSheetDetails?$filter=${filter}`);
   }
 
   /**

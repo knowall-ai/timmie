@@ -207,9 +207,9 @@ describe('Chart time range', () => {
     const hoverColumns = document.querySelectorAll('.h-full.flex-1.cursor-pointer');
     expect(hoverColumns).toHaveLength(52);
     fireEvent.mouseEnter(hoverColumns[0]);
-    expect(screen.getAllByText(/^\d+\.\d hours/)).toHaveLength(1);
+    expect(screen.getAllByText(/^\d+\.\d days/)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '3 months' }));
-    expect(screen.queryByText(/^\d+\.\d hours/)).toBeNull();
+    expect(screen.queryByText(/^\d+\.\d days/)).toBeNull();
   });
 
   it("doesn't show weeks before the project after widening the range", () => {
@@ -234,7 +234,7 @@ describe('Chart time range', () => {
   it('keeps the range when switching chart views', () => {
     setup([...DEFAULT_HIDDEN_KPIS]);
     fireEvent.click(screen.getByRole('button', { name: '3 months' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Hours per Week' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Days per Week' }));
     expect(pressed()).toBe('3M');
   });
 });
