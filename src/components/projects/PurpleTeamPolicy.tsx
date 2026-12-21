@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useId } from 'react';
 import { bcClient } from '@/services/bc/bcClient';
+import { Card } from '@/components/ui/Card';
+import { ShieldCheckIcon } from '@heroicons/react/24/outline';
 import { AdvisoryChart } from './AdvisoryChart';
 import { activeCompanyKey } from '@/hooks/companyScope';
 
@@ -86,28 +88,34 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
   const value = record?.purpleTeamPolicy;
   if (!value || !Object.prototype.hasOwnProperty.call(policies, value)) return null;
   return (
-    <>
-      <label className="border-dark-700 mt-4 flex flex-wrap items-center gap-3 border-t pt-4 text-sm font-medium text-white print:hidden">
-        Purple Team
-        {record.canEditPurpleTeamPolicy && record['@odata.etag'] ? (
-          <select
-            aria-describedby={descriptionId}
-            className="border-dark-600 bg-dark-700 rounded-md border px-3 py-1.5 text-white disabled:opacity-60"
-            value={value}
-            disabled={saving}
-            onChange={(event) => void save(event.target.value as Policy)}
-          >
-            {Object.entries(policies).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="text-white">{policies[value]}</span>
-        )}
-        {saving && <span role="status">Saving…</span>}
-      </label>
+    <Card variant="bordered" className="p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
+          <ShieldCheckIcon aria-hidden="true" className="h-6 w-6 text-purple-400" />
+          Purple Team
+        </h2>
+        <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-white print:hidden">
+          <span className="sr-only">Purple Team</span>
+          {record.canEditPurpleTeamPolicy && record['@odata.etag'] ? (
+            <select
+              aria-describedby={descriptionId}
+              className="border-dark-600 bg-dark-700 rounded-md border px-3 py-1.5 text-white disabled:opacity-60"
+              value={value}
+              disabled={saving}
+              onChange={(event) => void save(event.target.value as Policy)}
+            >
+              {Object.entries(policies).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="text-white">{policies[value]}</span>
+          )}
+          {saving && <span role="status">Saving…</span>}
+        </label>
+      </div>
       <p id={descriptionId} className="text-dark-300 mt-2 text-sm print:hidden" aria-live="polite">
         {descriptions[value]}
       </p>
@@ -135,6 +143,6 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
           </label>
         )}
       <AdvisoryChart projectId={projectId} portal={record.purpleTeamUrl ?? ''} />
-    </>
+    </Card>
   );
 }

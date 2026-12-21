@@ -55,7 +55,7 @@ describe('project CVE report', () => {
   it('keeps unavailable results separate from zero', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403 }));
     render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
-    await screen.findByText(/history unavailable/);
+    await screen.findByText(/history unavailable.*reporting access for this project/);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });

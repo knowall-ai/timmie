@@ -38,6 +38,7 @@ export function AdvisoryChart({ projectId, portal }: { projectId: string; portal
 
 function PortalReport({ projectId, portal }: { projectId: string; portal: string }) {
   const [months, setMonths] = useState<Month[] | null>();
+  const [denied, setDenied] = useState(false);
   const [active, setActive] = useState<number | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -56,6 +57,10 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
         redirect: 'error',
         referrerPolicy: 'no-referrer',
       });
+      if (response.status === 403 && !controller.signal.aborted) {
+        setDenied(true);
+        return;
+      }
       if (!response.ok) throw new Error('Report unavailable');
       const data: Month[] = await response.json();
       if (
@@ -79,6 +84,13 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
     });
     return () => controller.abort();
   }, [projectId, portal]);
+  if (denied)
+    return (
+      <p role="status" className="mt-3 text-sm text-amber-300">
+        CVE history unavailable. Ask your administrator to check Purple Team reporting access for
+        this project.
+      </p>
+    );
   if (!months)
     return (
       <p role="status" className="mt-3 text-sm text-gray-400">
@@ -193,8 +205,8 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
       </div>
       <div className="mt-2 ml-10 flex text-center text-xs text-gray-400">
         {months.map((g) => (
-          <span key={g.month} className="min-w-0 flex-1">
-            {label(g.month)}
+          <span key={g.month} className="min-w-0 flex-1 max-sm:whitespace-pre-line">
+            {label(g.month).replace(' ', '\n')}
           </span>
         ))}
       </div>
