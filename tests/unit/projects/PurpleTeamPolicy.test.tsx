@@ -24,22 +24,24 @@ describe('Purple Team project setting', () => {
     render(<PurpleTeamPolicy projectId="p1" />);
     const group = await screen.findByRole('group', { name: 'Project activity' });
     expect(group.querySelectorAll('button')).toHaveLength(3);
-    fireEvent.click(screen.getByRole('button', { name: 'Off', pressed: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Monitoring only', pressed: true }));
     expect(client.savePurplePolicy).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Investigate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Automatic investigation' }));
     expect(client.savePurplePolicy).toHaveBeenCalledWith('p1', 'Investigate', 'v1');
-    await screen.findByRole('button', { pressed: true, name: 'Investigate' });
+    await screen.findByRole('button', { pressed: true, name: 'Automatic investigation' });
   });
   it('shows only the value without editing rights', async () => {
     client.getPurplePolicy.mockResolvedValue({ ...project, canEditPurpleTeamPolicy: false });
     render(<PurpleTeamPolicy projectId="p1" />);
-    await screen.findByText('Off');
+    await screen.findByText('Monitoring only');
     expect(screen.queryByRole('group', { name: 'Project activity' })).toBeNull();
   });
   it('does not indicate success after a conflicting edit', async () => {
     client.savePurplePolicy.mockRejectedValue(new Error('412'));
     render(<PurpleTeamPolicy projectId="p1" />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Investigate and fix' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Automatic investigation and fixes' })
+    );
     await screen.findByRole('alert');
     expect(screen.queryByRole('group', { name: 'Project activity' })).toBeNull();
   });
@@ -56,7 +58,7 @@ it('hides the policy and the chart when the integration is off', async () => {
 
 it.each([
   ['Off', 'Monitoring only. No agent audits'],
-  ['Investigate', 'Fixes require approval.'],
+  ['Investigate', 'Fixes require manual approval.'],
   ['InvestigateAndFix', 'Pull requests still require review.'],
 ])('explains %s alongside the control', async (policy, text) => {
   client.getPurplePolicy.mockResolvedValue({ ...project, purpleTeamPolicy: policy });
@@ -93,7 +95,7 @@ it('keeps automatic thresholds hidden for investigation only', async () => {
     purpleTeamFixSeverity: 'Low',
   });
   render(<PurpleTeamPolicy projectId="p1" />);
-  await screen.findByRole('button', { name: 'Investigate', pressed: true });
+  await screen.findByRole('button', { name: 'Automatic investigation', pressed: true });
   expect(screen.queryByLabelText('Minimum severity for automatic fixes')).toBeNull();
 });
 it('keeps one selection while saving and shows the threshold only in fix mode', async () => {
@@ -103,9 +105,9 @@ it('keeps one selection while saving and shows the threshold only in fix mode', 
     purpleTeamFixSeverity: 'High',
   });
   render(<PurpleTeamPolicy projectId="p1" />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Investigate and fix' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Investigate' }));
-  await screen.findByRole('button', { name: 'Investigate and fix', pressed: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Automatic investigation and fixes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Automatic investigation' }));
+  await screen.findByRole('button', { name: 'Automatic investigation and fixes', pressed: true });
   expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(1);
   expect(
     screen.getByRole('combobox', { name: 'Minimum severity for automatic fixes' })

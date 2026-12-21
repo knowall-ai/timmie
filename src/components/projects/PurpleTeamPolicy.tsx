@@ -8,9 +8,9 @@ import { AdvisoryChart } from './AdvisoryChart';
 import { activeCompanyKey } from '@/hooks/companyScope';
 
 const policies = {
-  Off: 'Off',
-  Investigate: 'Investigate',
-  InvestigateAndFix: 'Investigate and fix',
+  Off: 'Monitoring only',
+  Investigate: 'Automatic investigation',
+  InvestigateAndFix: 'Automatic investigation and fixes',
 };
 
 const levels = {
@@ -26,9 +26,9 @@ type Policy = keyof typeof policies;
 const descriptions: Record<Policy, string> = {
   Off: 'Monitoring only. No agent audits, investigations, retests or fixes.',
   Investigate:
-    'Allows weekly audits, investigations and retests within budget. Fixes require approval.',
+    'Weekly audits, investigations and retests run automatically within budget. Fixes require manual approval.',
   InvestigateAndFix:
-    'Allows weekly audits, investigations, retests and eligible fixes within budget. Pull requests still require review.',
+    'Weekly audits, investigations, retests and eligible fixes run automatically within budget. Pull requests still require review.',
 };
 
 export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
@@ -112,7 +112,7 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
       </div>
       {expanded && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-5 rounded-xl bg-purple-400/[.07] p-4 ring-1 ring-purple-300/15">
-          <div className="min-w-0 flex-1 basis-72">
+          <div className="@container min-w-0 flex-1 basis-96">
             <div className="relative flex items-center gap-2 text-sm font-medium text-white">
               Project activity
               <button
@@ -144,7 +144,7 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
                 role="group"
                 aria-label="Project activity"
                 aria-describedby={descriptionId}
-                className="mt-2 grid max-w-lg grid-cols-[0.6fr_1fr_1.45fr] gap-1 rounded-xl border border-slate-600 bg-slate-900/80 p-1 sm:grid-cols-3"
+                className="mt-2 grid max-w-3xl grid-cols-1 gap-1 rounded-xl border border-slate-600 bg-slate-900/80 p-1 @min-[24rem]:grid-cols-[1fr_1.35fr_1.8fr]"
               >
                 {steps.map((policy) => (
                   <button
@@ -152,7 +152,7 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
                     type="button"
                     aria-pressed={value === policy}
                     aria-disabled={saving}
-                    className="min-h-10 rounded-lg border border-transparent px-1 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-200 aria-disabled:cursor-wait aria-pressed:border-purple-400 aria-pressed:bg-purple-400/25 aria-pressed:font-semibold aria-pressed:text-white sm:text-sm"
+                    className="min-h-10 rounded-lg border border-transparent px-1 py-1.5 text-xs font-medium text-balance text-slate-300 hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-200 aria-disabled:cursor-wait aria-pressed:border-purple-400 aria-pressed:bg-purple-400/25 aria-pressed:font-semibold aria-pressed:text-white sm:text-sm"
                     onClick={() => {
                       if (value !== policy && !saving) void save(policy);
                     }}
