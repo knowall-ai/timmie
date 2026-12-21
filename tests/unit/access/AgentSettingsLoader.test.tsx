@@ -87,4 +87,24 @@ describe('AgentSettingsLoader', () => {
     await wait(AGENT_SETTINGS_RETRY_DELAYS_MS[0]);
     expect(api.fetchOrgSettings).toHaveBeenCalledTimes(calls);
   });
+  it('ignores a late response from the previous organisation', async () => {
+    let resolve!: (value: typeof settings) => void;
+    api.fetchOrgSettings
+      .mockReturnValueOnce(
+        new Promise((done) => {
+          resolve = done;
+        })
+      )
+      .mockResolvedValueOnce({ ...settings, agent: TIMMIE_AGENT });
+    const view = render(<AgentSettingsLoader tenantId="one">page</AgentSettingsLoader>);
+    view.rerender(<AgentSettingsLoader tenantId="two">page</AgentSettingsLoader>);
+    await wait(0);
+    resolve(settings);
+    await wait(0);
+    expect(useAgentSettingsStore.getState()).toMatchObject({
+      tenantId: 'two',
+      agent: TIMMIE_AGENT,
+      loaded: true,
+    });
+  });
 });

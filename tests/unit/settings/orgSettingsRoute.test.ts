@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
 import { GET, PUT } from '@/app/api/org-settings/route';
 import {
+  tableOrgSettingsStore,
   getOrgSettingsStore,
   memoryOrgSettingsStore,
   unconfiguredOrgSettingsStore,
@@ -185,5 +186,16 @@ describe('without settings storage (production, no ORG_SETTINGS_TABLE_ENDPOINT)'
     setOrgSettingsStore(null);
     vi.stubEnv('NODE_ENV', 'development');
     expect(getOrgSettingsStore().writable).toBe(true);
+  });
+  it('distinguishes an absent settings row from a missing table', async () => {
+    const getEntity = vi
+      .fn()
+      .mockRejectedValueOnce({ statusCode: 404, code: 'ResourceNotFound' })
+      .mockRejectedValueOnce({ statusCode: 404, code: 'TableNotFound' });
+    const table = tableOrgSettingsStore({ getEntity } as unknown as Parameters<
+      typeof tableOrgSettingsStore
+    >[0]);
+    await expect(table.getAgent(CONTOSO)).resolves.toBeNull();
+    await expect(table.getAgent(CONTOSO)).rejects.toMatchObject({ code: 'TableNotFound' });
   });
 });

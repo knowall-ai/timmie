@@ -41,7 +41,16 @@ export function tableOrgSettingsStore(table: TableClient): OrgSettingsStore {
         const row = await table.getEntity<OrgSettingsEntity>(PARTITION, tenantId);
         return normaliseAgentSettings({ kind: row.agentKind, name: row.agentName });
       } catch (error) {
-        if ((error as { statusCode?: number }).statusCode === 404) return null;
+        const failure = error as {
+          statusCode?: number;
+          code?: string;
+          details?: { errorCode?: string };
+        };
+        if (
+          failure.statusCode === 404 &&
+          (failure.details?.errorCode ?? failure.code) === 'ResourceNotFound'
+        )
+          return null;
         throw error;
       }
     },

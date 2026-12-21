@@ -13,6 +13,7 @@ import { TIMMIE_AGENT, type AgentSettings } from '@/utils/agentSettings';
  * agent is assumed.
  */
 interface AgentSettingsStore {
+  tenantId: string | null;
   agent: AgentSettings;
   canEdit: boolean;
   /** Can the server store settings? (False: it isn't configured with settings storage) */
@@ -22,26 +23,44 @@ interface AgentSettingsStore {
   loadError: string | null;
 
   /** Load the settings (no-op once loaded or while loading; after a failure it tries again) */
-  load: () => Promise<void>;
+  load: (tenantId?: string | null) => Promise<void>;
   /** Save new settings (admins only); throws OrgSettingsError on failure */
   save: (agent: AgentSettings) => Promise<void>;
 }
 
+let generation = 0;
 let inFlight: Promise<void> | null = null;
 
 export const useAgentSettingsStore = create<AgentSettingsStore>((set, get) => ({
+  tenantId: null,
   agent: TIMMIE_AGENT,
   canEdit: false,
   canSave: true,
   loaded: false,
   loadError: null,
 
-  load: () => {
+  load: (tenantId = get().tenantId) => {
+    if (tenantId !== get().tenantId) {
+      generation++;
+      inFlight = null;
+      set({
+        tenantId,
+        agent: TIMMIE_AGENT,
+        canEdit: false,
+        canSave: true,
+        loaded: false,
+        loadError: null,
+      });
+    }
+    const current = generation;
     if (get().loaded) return Promise.resolve();
     if (!inFlight) set({ loadError: null });
     inFlight ??= fetchOrgSettings()
-      .then((settings: OrgSettings) => set({ ...settings, loaded: true, loadError: null }))
+      .then((settings: OrgSettings) => {
+        if (current === generation) set({ ...settings, loaded: true, loadError: null });
+      })
       .catch((error) => {
+        if (current !== generation) return;
         console.warn('Could not load organisation settings', error);
         set({
           loadError:
@@ -49,13 +68,15 @@ export const useAgentSettingsStore = create<AgentSettingsStore>((set, get) => ({
         });
       })
       .finally(() => {
-        inFlight = null;
+        if (current === generation) inFlight = null;
       });
     return inFlight;
   },
 
   save: async (agent) => {
+    const current = generation;
     const settings = await saveAgentSettings(agent);
+    if (current !== generation) return;
     set({ ...settings, loaded: true, loadError: null });
   },
 }));
