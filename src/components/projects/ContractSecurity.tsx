@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 
 const tones: Record<string, string> = {
-  critical: '#fb7185',
-  high: '#fb923c',
-  medium: '#fcd34d',
-  low: '#38bdf8',
-  none: '#94a3b8',
+  critical: '#ff354f',
+  high: '#ff7900',
+  medium: '#ffcc00',
+  low: '#009cff',
+  none: '#64748b',
 };
 const palette = [
   '#c4b5fd',
@@ -28,7 +28,7 @@ const names = Object.keys(models) as Model[];
 type Entry = {
   id: string;
   severity: string;
-  cases: { repo: string; status: string; ref: string }[];
+  cases: { repo: string; status: string; ref: string; link?: string }[];
 };
 export type Report = {
   version: 2;
@@ -53,6 +53,8 @@ export function validReport(data: unknown): data is Report {
       (c) =>
         typeof c.repo === 'string' &&
         typeof c.status === 'string' &&
+        (c.link === undefined ||
+          (typeof c.link === 'string' && /^[A-Za-z0-9_-]{22}$/.test(c.link))) &&
         /^CASE-[0-9A-F]{6,10}$/.test(c.ref)
     );
   return (
@@ -142,6 +144,32 @@ export function ContractSecurity({
   }
   const selected = pinned ?? preview;
   const hover = selected !== null && r.months[selected] ? selected : null;
+  const portalLink = (path: string, text: string) => (
+    <a
+      href={portal + path}
+      className="underline decoration-slate-500 underline-offset-2 hover:text-lime-300"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {text}
+    </a>
+  );
+  const advisoryLink = (a: Entry) => portalLink('/advisories/' + encodeURIComponent(a.id), a.id);
+  const caseLinks = (a: Entry) =>
+    [...new Map(a.cases.map((c) => [c.ref, c])).values()].map((c) => (
+      <div key={c.ref} className="mt-1 flex flex-wrap justify-between gap-1 text-slate-300">
+        <span>{c.link ? portalLink('/r/' + c.link, c.ref) : c.ref}</span>
+        <span>{label(c.status)}</span>
+      </div>
+    ));
+  const severity = (a: Entry) => (
+    <span className="text-slate-200">
+      <span aria-hidden="true" style={{ color: tones[a.severity] }}>
+        ◆
+      </span>{' '}
+      {label(a.severity)}
+    </span>
+  );
   const { months, forecast } = r;
   const series =
     group === 'Severity'
@@ -251,7 +279,7 @@ export function ContractSecurity({
           )}
           {r.missingDates > 0 && (
             <p className="text-xs text-amber-300">
-              {r.missingDates} omitted without a confirmed publication date. Forecast unavailable.
+              {r.missingDates} omitted without a confirmed publication date.
             </p>
           )}
           <div className="relative pt-6 pb-2">
@@ -407,8 +435,9 @@ export function ContractSecurity({
                 >
                   {months[hover].entries.map((a) => (
                     <div key={a.id} className="mt-1">
-                      <span style={{ color: tones[a.severity] }}>◆ {label(a.severity)}</span> {a.id}{' '}
+                      {severity(a)} {pinned === null ? a.id : advisoryLink(a)}{' '}
                       {group !== 'Severity' && title(groupFor(a, group))}
+                      {pinned !== null && caseLinks(a)}
                     </div>
                   ))}
                 </div>
@@ -452,11 +481,16 @@ export function ContractSecurity({
             </>
           ) : (
             <p className="mt-3 text-xs text-slate-400">
-              Forecast needs three recent complete months and a future contract month.
+              {r.missingDates
+                ? 'Waiting for confirmed publication dates.'
+                : 'Forecast needs three complete months through last month and a future contract month.'}
             </p>
           )}
           <p className="mt-1 text-xs text-slate-400">
-            — No verified count or projection. Each CVE counts once.
+            {r.basis === 'published'
+              ? 'Publication dates for currently linked CVEs. Historical scan coverage may vary.'
+              : 'First recorded match across linked repositories.'}{' '}
+            Each CVE counts once. A dash means unavailable.
           </p>
         </div>
         <aside className="min-w-0 lg:border-l lg:border-slate-600 lg:pl-5">
@@ -465,18 +499,10 @@ export function ContractSecurity({
           {r.priority.map((a) => (
             <div key={a.id} className="border-b border-slate-600/60 py-2.5 text-xs">
               <div className="flex flex-wrap justify-between gap-1">
-                <b>{a.id}</b>
-                <span style={{ color: tones[a.severity] }}>◆ {label(a.severity)}</span>
+                <b>{advisoryLink(a)}</b>
+                {severity(a)}
               </div>
-              {[...new Map(a.cases.map((c) => [c.ref, c])).values()].map((c) => (
-                <div
-                  key={c.ref}
-                  className="mt-1 flex flex-wrap justify-between gap-1 text-slate-300"
-                >
-                  <span>{c.ref}</span>
-                  <span>{label(c.status)}</span>
-                </div>
-              ))}
+              {caseLinks(a)}
             </div>
           ))}
           <a

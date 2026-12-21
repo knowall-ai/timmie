@@ -41,10 +41,11 @@ export function AdvisoryChart({ projectId, portal }: { projectId: string; portal
   );
 }
 function PortalReport({ projectId, portal }: { projectId: string; portal: string }) {
-  const [basis, setBasis] = useState<Report['basis']>('matched');
+  const [basis, setBasis] = useState<Report['basis']>('published');
   const controls = useChartControls();
   const [report, setReport] = useState<Report>();
   const [months, setMonths] = useState<Month[] | null>();
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [denied, setDenied] = useState(false);
   const [active, setActive] = useState<number | null>(null);
   useEffect(() => {
@@ -67,7 +68,7 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
           referrerPolicy: 'no-referrer',
         });
       let response = await get();
-      if (response.status === 400 && basis === 'matched' && !controller.signal.aborted) {
+      if (response.status === 400 && !controller.signal.aborted) {
         url.searchParams.delete('basis');
         response = await get();
       }
@@ -79,12 +80,14 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
       if (!response.ok) throw new Error('Report unavailable');
       const data = await response.json();
       if (validReport(data) && data.basis === basis) {
-        if (!controller.signal.aborted) setReport(data);
+        if (!controller.signal.aborted) {
+          setReport(data);
+          setHasLoaded(true);
+        }
         return;
       }
       const legacy: Month[] = data;
       if (
-        basis !== 'matched' ||
         !Array.isArray(data) ||
         data.length !== 6 ||
         !legacy.every(
@@ -121,17 +124,17 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
         onBasis={setBasis}
       />
     );
-  const recover = basis === 'published' && (denied || months === null) && (
+  const recover = (denied ? hasLoaded : months === null) && (
     <button
       type="button"
       className="ml-2 underline"
       onClick={() => {
         setDenied(false);
         setMonths(undefined);
-        setBasis('matched');
+        setBasis(basis === 'published' ? 'matched' : 'published');
       }}
     >
-      Return to first project match
+      {basis === 'published' ? 'Show first project match' : 'Show advisory publication'}
     </button>
   );
   if (denied)
