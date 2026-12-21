@@ -11,6 +11,8 @@ import {
   ArrowRightIcon,
   ArrowTrendingUpIcon,
   BoltIcon,
+  ArrowsPointingOutIcon,
+  ShieldCheckIcon,
   SparklesIcon,
   UserGroupIcon,
 } from '@heroicons/react/24/outline';
@@ -304,6 +306,73 @@ export function LandingPage() {
               );
             })}
           </div>
+          <section
+            id="purple-team"
+            aria-labelledby="purple-heading"
+            className="bg-dark-800/50 mt-6 grid items-center gap-6 rounded-xl border border-purple-400/30 p-6 lg:grid-cols-2 lg:gap-10 lg:p-8"
+          >
+            <div>
+              <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-purple-300">
+                <ShieldCheckIcon aria-hidden="true" className="size-6" />
+                Purple Team integration
+              </p>
+              <h3 id="purple-heading" className="text-2xl font-bold text-white sm:text-3xl">
+                Track security issues by project
+              </h3>
+              <p className="text-dark-300 mt-4">
+                See the vulnerabilities (CVEs) Purple Team matched to a project’s repositories.
+                Compare monthly trends by severity, repository or status, then follow a case link to
+                Purple Team.
+              </p>
+              <p className="text-dark-300 mt-3">
+                Set a policy for each project. Purple Team can monitor, investigate or propose fixes
+                within budget. You choose the minimum severity for automatic fixes. Pull requests
+                still need review.
+              </p>
+              <details className="mt-5">
+                <summary className="text-brand cursor-pointer font-medium hover:underline">
+                  How to connect Purple Team
+                </summary>
+                <p className="text-dark-300 mt-3 text-sm">
+                  You’ll need a configured Purple Team portal, the Timmie extension for Business
+                  Central and at least one open project.
+                </p>
+                <ol className="text-dark-300 mt-3 list-decimal space-y-2 pl-5 text-sm">
+                  <li>
+                    As a Timmie administrator, open{' '}
+                    <strong>Settings → Connections → Purple Team</strong> and select{' '}
+                    <strong>Connect</strong> for your Business Central company.
+                  </li>
+                  <li>
+                    Enter the configured portal URL and sign in with Microsoft Entra ID. Select{' '}
+                    <strong>Test connection</strong>, then <strong>Connect</strong>.
+                  </li>
+                  <li>
+                    On the project’s <strong>Purple Team</strong> card, choose a policy under{' '}
+                    <strong>Project activity</strong>. Viewing CVE history requires project
+                    reporting access in Purple Team.
+                  </li>
+                </ol>
+              </details>
+            </div>
+            <a
+              href="/screenshots/purple-team.png"
+              className="focus-visible:outline-brand group block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              <Image
+                src="/screenshots/purple-team.png"
+                alt="Purple Team project card showing automatic fixes for high and critical issues, monthly CVEs by severity and linked cases"
+                width={1200}
+                height={1040}
+                sizes="(min-width: 1024px) 550px, 100vw"
+                className="w-full rounded-lg"
+              />
+              <span className="text-dark-300 mt-2 flex items-center justify-center gap-1.5 text-sm group-hover:underline">
+                <ArrowsPointingOutIcon aria-hidden="true" className="size-4" />
+                View full-size example
+              </span>
+            </a>
+          </section>
         </div>
       </section>
 
