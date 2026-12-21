@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MonthlyReportPage } from '@/components/reports/MonthlyReportPage';
 
 let companyVersion = 1;
+const getOwn = vi.fn(async () => ({ number: 'ME' }));
 const getResources = vi.fn(async () =>
   ['ME', 'A', 'B&C', 'PRIVATE', 'BLOCKED'].map((number) => ({
     number,
@@ -18,7 +19,7 @@ vi.mock('@/services/bc/bcClient', () => ({
   bcClient: {
     forCurrentCompany: () => ({
       getResources,
-      getResourceForCurrentUser: async () => ({ number: 'ME' }),
+      getResourceForCurrentUser: getOwn,
     }),
   },
 }));
@@ -68,8 +69,8 @@ describe('monthly report links', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'B&C' } });
     expect(window.location.search).toBe('?resource=B%26C&month=2026-12');
   });
-  it('keeps my report usable when listing people is denied and supports retry', async () => {
-    getResources.mockRejectedValueOnce(new Error('Access denied'));
+  it('keeps my report usable when listing people fails temporarily and supports retry', async () => {
+    getResources.mockRejectedValueOnce(new Error('offline'));
     render(<MonthlyReportPage />);
     const retry = await screen.findByRole('button', { name: 'Retry loading people' });
     expect(screen.getByText('self')).toBeVisible();
@@ -114,5 +115,18 @@ describe('monthly report links', () => {
     expect(screen.getByLabelText('Report month')).toHaveValue('2025-12');
     await screen.findByRole('option', { name: 'My report' });
     expect(window.location.search).toBe('');
+  });
+  it('hides the picker on a permanent permission denial', async () => {
+    getResources.mockRejectedValueOnce(new Error('BC Custom API Error (403): Forbidden'));
+    render(<MonthlyReportPage />);
+    await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull());
+    expect(screen.queryByText('Retry loading people')).toBeNull();
+    expect(screen.getByText('self')).toBeVisible();
+  });
+  it('waits for the own resource before listing people', async () => {
+    getOwn.mockRejectedValueOnce(new Error('offline'));
+    render(<MonthlyReportPage />);
+    expect(await screen.findByText('Retry loading people')).toBeVisible();
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 });

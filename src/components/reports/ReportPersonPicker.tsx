@@ -22,14 +22,12 @@ interface PickerProps {
 export function ReportPersonPicker({ username, resourceNo, teamView, onChange }: PickerProps) {
   const [people, setPeople] = useState<Person[]>();
   const [failed, setFailed] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     const client = bcClient.forCurrentCompany();
-    Promise.all([
-      client.getResources(),
-      client.getResourceForCurrentUser(username).catch(() => null),
-    ])
+    Promise.all([client.getResources(), client.getResourceForCurrentUser(username)])
       .then(([resources, own]) => {
         if (!active) return;
         setPeople(
@@ -49,14 +47,19 @@ export function ReportPersonPicker({ username, resourceNo, teamView, onChange }:
             .sort((a, b) => a.name.localeCompare(b.name))
         );
       })
-      .catch(() => {
-        if (active) setFailed(true);
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (error instanceof Error && /^BC (?:Custom )?API Error \(403\)/.test(error.message)) {
+          setDenied(true);
+        } else setFailed(true);
       });
     return () => {
       active = false;
     };
   }, [username, teamView, attempt]);
 
+  if (denied)
+    return teamView ? <span role="status">You don’t have permission to list people.</span> : null;
   if (failed)
     return (
       <button
