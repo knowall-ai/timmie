@@ -40,7 +40,8 @@ curl -H "Authorization: Bearer {token}" \
     {
       "id": "guid-here",
       "number": "J00010",
-      "description": "Website Redesign",
+      "displayName": "Website Redesign",
+      "blocked": " ",
       "sellToCustomerNo": "C00020",
       "sellToCustomerName": "Fabrikam Inc",
       "billToCustomerNo": "C00010",

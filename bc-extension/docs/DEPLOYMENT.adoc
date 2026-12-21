@@ -80,7 +80,7 @@ In the normal flow every change reaches the Contoso sandbox before production, b
 * `bc-deploy-sandbox.yml` triggers on every push to `main` that touches `bc-extension/` (i.e., every merged extension PR)
 * `bc-deploy-production.yml` has no auto-trigger on push — it only runs on a published `bc-v*` release or a manual `workflow_dispatch`
 
-The workflows don't enforce it, though. A `workflow_dispatch` run can deploy any branch, a `bc-v*` release can target a commit that isn't on `main`, and the production workflow doesn't check for a successful sandbox run. So before promoting a commit, confirm that its *Deploy BC extension to Sandbox* run succeeded.
+The workflows don't enforce it, though. Manual production runs require `main` and production uses `-schemaSyncMode Add` to reject destructive changes. A `bc-v*` release can target a commit that isn't on `main`, and the production workflow doesn't check for a successful sandbox run. So before promoting a commit, confirm that its *Deploy BC extension to Sandbox* run succeeded.
 
 === Verification window (currently undefined)
 
