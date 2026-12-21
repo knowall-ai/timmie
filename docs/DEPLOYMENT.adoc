@@ -171,7 +171,12 @@ These GitHub Actions workflows build and deploy Timmie:
 
 Pushing a tag deploys nothing. The old tag-triggered *Deploy to Production* workflow is retired: `deploy-production.yml` is now a stub that does nothing, and the workflow is disabled in the repository's Actions settings. Older commits still contain its tag trigger, and anyone with write access can create a `v*` tag, so keep the stub at that path and keep the workflow disabled: a disabled workflow doesn't run on any ref.
 
-The deploy uses these repository secrets:
+Before the first release, restrict the `production` environment to the `main` branch
+and move `AZURE_CREDENTIALS` there. Verify the environment secret, remove the repository
+copy and disable `deploy-production.yml` in Actions. Verify the old workflow is disabled
+before allowing tag pushes. Both release checks stop if it is enabled or unreadable.
+
+The deploy uses these secrets:
 
 * `AZURE_CREDENTIALS`: the deploy service principal, with Contributor on `timmie-knowall` only
 * `AZURE_WEBAPP_NAME`: `timmie-knowall`
@@ -220,10 +225,10 @@ Then a maintainer reviews and merges the PR. Don't tag anything yourself.
 For a release, the run fails (red, with the reason) unless all of these hold too:
 
 . The PR was merged by someone with the maintain or admin role, and whoever started the run (by merging, re-running or dispatching it) has one of those roles too.
-. No `vX.Y.Z` tag newer than `v1.2.1` exists.
+. No newer release tag exists on `main` with a matching package version.
 . The tag `v1.2.1` doesn't exist yet, or is already on the merge commit. A tag on another commit is never moved.
 
-Then the run creates the tag `v1.2.1` on the merge commit and deploys that commit. Just before deploying, the deploy job checks again: the tag is on exactly that commit and is the newest `vX.Y.Z` tag, `main` contains the commit and is still at that version, and whoever started that attempt has the maintain or admin role. So two releases merged close together never deploy out of order, and re-running an old release never rolls production back.
+Then the run creates the tag `v1.2.1` on the merge commit and deploys that commit. Just before deploying, the deploy job checks again: the tag is on exactly that commit and is the newest release tag on `main`, `main` contains the commit and is still at that version, and whoever started that attempt has the maintain or admin role. So two releases merged close together never deploy out of order, and re-running an old release never rolls production back.
 
 Deploys never overlap (the deploy job's concurrency group). If one release's deploy is still waiting when a newer one queues, GitHub cancels the waiting one, and the newer release deploys.
 
@@ -241,7 +246,7 @@ gh workflow run release.yml --ref main -f version=1.2.1
 +
 It finds the merged release PR for `v1.2.1`, and checks its merge commit exactly as a merge does.
 
-If the run says another tag is in the way (a `v*` tag newer than the release, or `v1.2.1` on a different commit), check where it came from. Anyone with write access can create a `v*` tag, though it deploys nothing; only maintainers and admins can move or delete one. If it isn't a genuine release, a maintainer deletes it (`git push origin :refs/tags/v1.2.1`), then re-runs the release.
+If the run says another tag is in the way (a newer release on `main`, or `v1.2.1` on a different commit), check where it came from. Anyone with write access can create a `v*` tag, though it deploys nothing; only maintainers and admins can move or delete one. If it isn't a genuine release, a maintainer deletes it (`git push origin :refs/tags/v1.2.1`), then re-runs the release.
 
 === Who can deploy what
 
@@ -271,10 +276,8 @@ If the run says another tag is in the way (a `v*` tag newer than the release, or
 
 | Approve a production deploy at an environment gate
 | (not configured)
-| The deploy job doesn't declare `environment: production`, so adding required reviewers to the `production` Actions environment would not currently pause it. To add an approval gate, set `environment: production` on the deploy job in `release.yml` and configure required reviewers.
+| Configure reviewers on the `production` environment to require approval before deployment.
 |===
-
-The deploy secrets are repository secrets, so a workflow that someone with write access pushes on their own branch could read them. Moving them into the `production` environment, limited to `main`, would close that; it isn't done yet.
 
 == Testing a PR
 

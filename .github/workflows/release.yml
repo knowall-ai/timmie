@@ -43,6 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pull-requests: read
     outputs:
       version: ${{ steps.check.outputs.version }}
@@ -211,15 +212,30 @@ jobs:
           maintainer "$merger" || fail "PR #$number was merged by someone without the maintain or admin role, so it isn't deployed. Open a new release PR for a maintainer to merge"
           maintainer "$TRIGGERING_ACTOR" || fail "this run was started by someone without the maintain or admin role"
 
-          # 5. No newer vX.Y.Z tag exists, and the tag either doesn't exist yet
+          # 5. No newer release tag exists on main, and the tag either doesn't exist yet
           #    or is already on this commit (a re-run, or someone tagged it
           #    first). A tag on any other commit is never moved.
           refs=$(api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref') || fail "couldn't list the tags"
-          latest=$(printf '%s\n' "$refs" | sed -n 's#^refs/tags/v\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$#\1#p' | sort -V | tail -n 1)
-          if [ -n "$latest" ] && [ "$latest" != "$version" ]; then
-            highest=$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)
-            [ "$highest" = "$version" ] || fail "a newer tag v$latest exists. If it isn't a real release, a maintainer deletes it, then re-runs this run"
-          fi
+          legacy=$(api "repos/$REPO/actions/workflows/deploy-production.yml" --jq '.state') || fail "cannot check the legacy deploy workflow"
+          [ "$legacy" = disabled_manually ] || fail "disable deploy-production.yml before releasing"
+          # Ignore unrelated tags. A release must be on main at the tagged version.
+          candidates=$(printf '%s\n' "$refs" | sed -nE 's#^refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -Vr) || fail "cannot sort release tags"
+          while read -r candidate; do
+            [ -n "$candidate" ] || continue
+            [ "$candidate" != "$tag" ] || break
+            [ "$(printf '%s\n' "$candidate" "$tag" | sort -V | tail -1)" != "$tag" ] || break
+            commit=$(api "repos/$REPO/commits/tags/$candidate" --jq '.sha') || fail "cannot resolve $candidate"
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "invalid tag commit"
+            relation=$(api "repos/$REPO/compare/$commit...$main_sha" --jq '.status') || fail "cannot compare $candidate with main"
+            case "$relation" in
+              ahead|identical)
+                tagged_version=$(api "repos/$REPO/contents/package.json?ref=$commit" -H "Accept: application/vnd.github.raw" | jq -er '.version | strings') || fail "cannot read the version at $candidate"
+                [ "v$tagged_version" != "$candidate" ] || fail "newer release $candidate exists on main"
+                ;;
+              behind|diverged) continue ;;
+              *) fail "unknown comparison for $candidate" ;;
+            esac
+          done <<<"$candidates"
           if grep -Fxq "refs/tags/$tag" <<<"$refs"; then
             target=$(api "repos/$REPO/git/ref/tags/$tag" --jq 'select(.object.type == "commit") | .object.sha') || target=""
             [ "$target" = "$SHA" ] || fail "$tag already exists and isn't a lightweight tag on ${SHA}. A maintainer deletes it, then re-runs this run"
@@ -267,11 +283,13 @@ jobs:
 
   deploy:
     name: Deploy to production
+    environment: production
     needs: [check, tag]
     if: needs.tag.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       deployments: write
     concurrency:
       group: deploy-production
@@ -290,7 +308,7 @@ jobs:
           # This job runs again on its own with "Re-run failed jobs", and may
           # have waited behind another deploy, so it re-checks just before
           # deploying: whoever started this attempt has the maintain or admin
-          # role, the tag is on exactly this commit and is the newest vX.Y.Z
+          # role, the tag is on exactly this commit and is the newest release
           # tag, and main contains the commit and is still at this version.
           # So an old run can never roll production back.
           fail() { echo "::error::Not deployed: $*"; exit 1; }
@@ -318,10 +336,6 @@ jobs:
 
           target=$(api "repos/$REPO/git/ref/tags/$TAG" --jq 'select(.object.type == "commit") | .object.sha') || target=""
           [ "$target" = "$SHA" ] || fail "$TAG isn't on ${SHA}"
-          newest=$(api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref' \
-            | sed -n 's#^refs/tags/\(v[0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$#\1#p' | sort -V | tail -n 1) \
-            || fail "couldn't list the tags"
-          [ "$newest" = "$TAG" ] || fail "a newer release tag exists, so $TAG isn't deployed"
           # main's head as a SHA, so a tag named "main" can't stand in for it.
           main_sha=$(api "repos/$REPO/git/ref/heads/main" --jq '.object.sha') || fail "couldn't read main"
           [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] || fail "couldn't read main"
@@ -333,6 +347,28 @@ jobs:
             identical | ahead) ;;
             *) fail "${SHA} isn't on main" ;;
           esac
+          tag="$TAG"
+          refs=$(api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref') || fail "couldn't list the tags"
+          legacy=$(api "repos/$REPO/actions/workflows/deploy-production.yml" --jq '.state') || fail "cannot check the legacy deploy workflow"
+          [ "$legacy" = disabled_manually ] || fail "disable deploy-production.yml before releasing"
+          # Ignore unrelated tags. A release must be on main at the tagged version.
+          candidates=$(printf '%s\n' "$refs" | sed -nE 's#^refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -Vr) || fail "cannot sort release tags"
+          while read -r candidate; do
+            [ -n "$candidate" ] || continue
+            [ "$candidate" != "$tag" ] || break
+            [ "$(printf '%s\n' "$candidate" "$tag" | sort -V | tail -1)" != "$tag" ] || break
+            commit=$(api "repos/$REPO/commits/tags/$candidate" --jq '.sha') || fail "cannot resolve $candidate"
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "invalid tag commit"
+            relation=$(api "repos/$REPO/compare/$commit...$main_sha" --jq '.status') || fail "cannot compare $candidate with main"
+            case "$relation" in
+              ahead|identical)
+                tagged_version=$(api "repos/$REPO/contents/package.json?ref=$commit" -H "Accept: application/vnd.github.raw" | jq -er '.version | strings') || fail "cannot read the version at $candidate"
+                [ "v$tagged_version" != "$candidate" ] || fail "newer release $candidate exists on main"
+                ;;
+              behind|diverged) continue ;;
+              *) fail "unknown comparison for $candidate" ;;
+            esac
+          done <<<"$candidates"
           echo "Deploying $TAG (${SHA})."
 
       - name: Checkout
