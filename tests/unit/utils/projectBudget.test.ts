@@ -70,3 +70,9 @@ describe('compareByRemaining', () => {
     expect([internal, a, b].sort((x, y) => compareByRemaining(x, y, -1))).toEqual([b, a, internal]);
   });
 });
+
+it('sorts remaining work by project days across different working weeks', () => {
+  const shortDay = { estimateHours: 15, totalHours: 0, hoursPerDay: 6 };
+  const fullDay = { estimateHours: 16, totalHours: 0, hoursPerDay: 8 };
+  expect(compareByRemaining(shortDay, fullDay, 1)).toBeGreaterThan(0);
+});

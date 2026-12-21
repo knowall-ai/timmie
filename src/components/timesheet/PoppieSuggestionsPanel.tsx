@@ -22,6 +22,7 @@ import { useAuth } from '@/services/auth';
 import { timeEntryService } from '@/services/bc';
 import { Button, Card, GitHubIcon } from '@/components/ui';
 import { TimeEntryModal, type TimeEntryPrefill } from './TimeEntryModal';
+import { timeLimitError } from '@/utils/dailyTimeLimit';
 import { sourceLinkCandidates } from '@/utils/projectSourceLinks';
 import type {
   BCSuggestionRequest,
@@ -92,6 +93,19 @@ interface PoppieSuggestionsPanelProps {
   readOnlyReason?: string | null;
   // Whose timesheet this is when it isn't the signed-in user's (for request messages)
   personName?: string | null;
+}
+
+/**
+ * "Customer · Project · Task" for a suggestion's second line. The customer is left out
+ * for projects without one (their customerName is the 'Unknown' placeholder) and when
+ * the project is named after its customer, so neither shows a redundant label.
+ */
+export function suggestionJobLine(s: BCTimeSuggestion, project?: Project, task?: Task): string {
+  const projectName = project?.name || s.jobNo;
+  const customer = project?.customerNo ? project.customerName?.trim() : '';
+  const showCustomer = !!customer && customer.toLowerCase() !== projectName.trim().toLowerCase();
+  const taskName = task?.name || s.jobTaskNo;
+  return [showCustomer ? customer : '', projectName, taskName].filter(Boolean).join(' · ');
 }
 
 /**
@@ -181,9 +195,12 @@ export function PoppieSuggestionsPanel({
   // Record which line the suggestion became. The entry is already saved, so a failed
   // write-back is only a warning; the duplicate check keeps the suggestion hidden.
   const markAccepted = async (s: BCTimeSuggestion, entry: TimeEntry) => {
-    const lineNo = entry.bcTimeSheetLineId
-      ? timeEntryService.getTimeSheetLineNo(entry.bcTimeSheetLineId)
-      : null;
+    // From the entry itself: another timesheet may have been opened since it was saved
+    const lineNo =
+      entry.bcTimeSheetLineNo ??
+      (entry.bcTimeSheetLineId
+        ? timeEntryService.getTimeSheetLineNo(entry.bcTimeSheetLineId)
+        : null);
     try {
       await accept(s, entry.bcTimeSheetNo || '', lineNo);
     } catch {
@@ -220,8 +237,8 @@ export function PoppieSuggestionsPanel({
     try {
       await addSuggestion(s);
       toast.success('Time entry added');
-    } catch {
-      toast.error('Failed to add time entry. Please try again.');
+    } catch (error) {
+      toast.error(timeLimitError(error, 'Failed to add time entry. Please try again.'));
     } finally {
       savingRef.current.delete(s.id);
       setBusy(s.id, false);
@@ -286,6 +303,7 @@ export function PoppieSuggestionsPanel({
 
     setIsAddingAll(true);
     let added = 0;
+    let firstError: unknown;
     // One at a time: each creates a timesheet line, and BC handles those best sequentially
     for (const s of toAdd) {
       if (savingRef.current.has(s.id)) continue;
@@ -294,7 +312,8 @@ export function PoppieSuggestionsPanel({
       try {
         await addSuggestion(s);
         added++;
-      } catch {
+      } catch (error) {
+        firstError ??= error;
         // Carry on with the rest; the failures stay in the list to retry
       } finally {
         savingRef.current.delete(s.id);
@@ -306,7 +325,9 @@ export function PoppieSuggestionsPanel({
     if (added === count) {
       toast.success(`Added ${added} ${added === 1 ? 'entry' : 'entries'}`);
     } else {
-      toast.error(`Added ${added} of ${count} entries. Please try the rest again.`);
+      toast.error(
+        `Added ${added} of ${count} entries. ${timeLimitError(firstError, 'Please try the rest again.')}`
+      );
     }
   };
 
@@ -496,6 +517,7 @@ export function PoppieSuggestionsPanel({
                   {day.suggestions.map((s) => {
                     const SourceIcon = sourceIcons[s.source] ?? SparklesIcon;
                     const { project, task } = resolve(s);
+                    const jobLine = s.jobNo ? suggestionJobLine(s, project, task) : '';
                     const busy = busyIds.has(s.id);
                     return (
                       <li
@@ -516,12 +538,12 @@ export function PoppieSuggestionsPanel({
                           <p className="text-dark-100 truncate text-sm">
                             {s.description || 'Untitled activity'}
                           </p>
-                          <p className="text-dark-400 truncate text-xs">
+                          <p
+                            className="text-dark-400 truncate text-xs"
+                            title={jobLine || undefined}
+                          >
                             {s.jobNo ? (
-                              <>
-                                {project?.name || s.jobNo}
-                                {(task?.name || s.jobTaskNo) && <> · {task?.name || s.jobTaskNo}</>}
-                              </>
+                              jobLine
                             ) : (
                               <span className="text-yellow-400/80">Choose project</span>
                             )}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TimeEntryModal } from '@/components/timesheet/TimeEntryModal';
 
 const projects = [
@@ -31,7 +31,22 @@ const projects = [
     status: 'active',
     tasks: [{ id: 't3', code: '300', name: 'Run' }],
   },
+  {
+    // Completed: not in the project dropdown
+    id: 'p4',
+    code: 'PR00040',
+    name: 'Old support block',
+    customerNo: 'C00280',
+    customerName: 'Contoso Ltd',
+    status: 'completed',
+    tasks: [{ id: 't4', code: '400', name: 'Support block' }],
+  },
 ];
+
+const updateEntry = vi.fn();
+const deleteEntry = vi.fn();
+const addEntry = vi.fn();
+const entries: { id: string; date: string; hours: number }[] = [];
 
 vi.mock('@/hooks', () => ({
   useProjectsStore: () => ({
@@ -42,10 +57,10 @@ vi.mock('@/hooks', () => ({
     selectTask: vi.fn(),
   }),
   useTimeEntriesStore: () => ({
-    addEntry: vi.fn(),
-    updateEntry: vi.fn(),
-    deleteEntry: vi.fn(),
-    entries: [],
+    addEntry,
+    updateEntry,
+    deleteEntry,
+    entries,
   }),
   useSettingsStore: () => ({}),
 }));
@@ -93,6 +108,15 @@ describe('TimeEntryModal from a suggestion', () => {
     expect(options.map((o) => o.value)).toEqual(['no:C00010', 'no:C00280']);
     expect(customerSelect().value).toBe('no:C00280');
   });
+
+  it("doesn't pre-fill an inactive project the dropdown can't show", () => {
+    // The dropdown would show another project while the form saved the hidden inactive one
+    open({ key: 's4', projectCode: 'PR00040', taskCode: '400', hours: 0.25 });
+    const [, customer, project, task] = screen.getAllByRole('combobox') as HTMLSelectElement[];
+    expect(customer.value).toBe('no:C00280');
+    expect(project.value).toBe('');
+    expect([...task.options].map((o) => o.value)).not.toContain('t4');
+  });
 });
 
 describe('TimeEntryModal for a new manual entry', () => {
@@ -108,5 +132,65 @@ describe('TimeEntryModal for a new manual entry', () => {
     );
     expect([...customerSelect().options].map((o) => o.value)).toContain('no:C00010');
     expect(customerSelect().value).toBe('');
+  });
+});
+
+describe('Time entry duration', () => {
+  it('blocks exactly 24 hours across tasks and clears the error at 23h 45m', () => {
+    entries.push({ id: 'other', date: '2026-10-06', hours: 23 });
+    try {
+      open({ key: 'daily', projectCode: 'PR00020', taskCode: '200', hours: 1 });
+      expect(screen.getByRole('alert')).toHaveTextContent('less than 24 hours');
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '0' } });
+      fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '45' } });
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    } finally {
+      entries.length = 0;
+    }
+  });
+  it('explains a zero update and keeps the entry until a valid edit is submitted', async () => {
+    const onClose = vi.fn();
+    render(
+      <TimeEntryModal
+        isOpen
+        onClose={onClose}
+        date="2026-10-06"
+        weekStart={new Date('2026-10-05')}
+        entry={{
+          id: 'line_2026-10-06',
+          date: '2026-10-06',
+          userId: 'teammate',
+          projectId: 'PR00020',
+          taskId: '200',
+          hours: 0.5,
+          isBillable: true,
+          isRunning: false,
+          createdAt: '',
+          updatedAt: '',
+        }}
+      />
+    );
+    const minutes = screen.getByLabelText('Minutes');
+    fireEvent.change(minutes, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('trash icon');
+    expect(minutes).toHaveAccessibleDescription(/Enter at least 15 minutes/);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(updateEntry).not.toHaveBeenCalled();
+    expect(deleteEntry).not.toHaveBeenCalled();
+    fireEvent.change(minutes, { target: { value: '15' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(updateEntry).toHaveBeenCalledWith('line_2026-10-06', { hours: 0.25 });
+  });
+
+  it('explains a blank duration on save without suggesting deletion', () => {
+    open({ key: 'blank', projectCode: 'PR00020', taskCode: '200' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert').textContent).toBe('Enter at least 15 minutes.');
+    expect(addEntry).not.toHaveBeenCalled();
   });
 });
