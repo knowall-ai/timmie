@@ -639,7 +639,7 @@ export function TeamList() {
             <TeamTable
               rows={displayRows}
               monthlyReportHref={({ number }) =>
-                toHref('/reports/monthly' + withResourceParam('month=' + reportMonth, number))
+                toHref('/team/monthly' + withResourceParam('month=' + reportMonth, number))
               }
               targetsEnabled={targetsEnabled}
               showGitHub={githubFieldPresent}

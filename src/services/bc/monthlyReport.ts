@@ -1,4 +1,5 @@
 import { eachDayOfInterval, endOfMonth, format, parseISO, startOfMonth, subDays } from 'date-fns';
+import { activeCompanyKey } from '@/hooks/companyScope';
 import { parseResourceParam } from '@/utils/teammateParam';
 import { bcClient } from './bcClient';
 import { projectService } from './projectService';
@@ -41,33 +42,41 @@ function leaveKind(line: BCTimeSheetLine, task?: string) {
   return 'other';
 }
 
-async function findTeamMember(value: string) {
+async function findTeamMember(client: typeof bcClient, value: string) {
   const number = parseResourceParam(value);
   if (!number) return null;
   // Match the same visible people as Team. Never use a URL value as a BC filter.
-  const resources = await bcClient.getResources();
+  const resources = await client.getResources();
   return resources.find((person) => isTeamMember(person) && person.number.toUpperCase() === number);
 }
 
 export async function loadMonthlyReport(username: string, month: Date, resourceNo?: string) {
+  const key = activeCompanyKey();
+  const client = bcClient.forCurrentCompany();
+  function checkCompany() {
+    if (activeCompanyKey() !== key)
+      throw new Error('Company changed while loading the monthly report.');
+  }
   const resource =
     resourceNo === undefined
-      ? await bcClient.getResourceForCurrentUser(username)
-      : await findTeamMember(resourceNo);
+      ? await client.getResourceForCurrentUser(username)
+      : await findTeamMember(client, resourceNo);
+  checkCompany();
   if (!resource?.number) return null;
 
   const first = startOfMonth(month);
   const from = format(first, 'yyyy-MM-dd');
   const to = format(endOfMonth(first), 'yyyy-MM-dd');
   const [sheets, projects, units] = await Promise.all([
-    bcClient.getTimeSheetsStartingBetween(
+    client.getTimeSheetsStartingBetween(
       format(subDays(first, 6), 'yyyy-MM-dd'),
       to,
       resource.number
     ),
     projectService.getProjectsByNumber(),
-    bcClient.getResourceUnitsOfMeasure({ strict: true }),
+    client.getResourceUnitsOfMeasure({ strict: true }),
   ]);
+  checkCompany();
   const conversions = buildUOMConversionMap(units);
   const capacity = resolveWeeklyCapacity(resource, conversions, teamConfig.defaultCapacity);
   const data = await Promise.all(
@@ -81,13 +90,14 @@ export async function loadMonthlyReport(username: string, month: Date, resourceN
       .sort((a, b) => a.startingDate.localeCompare(b.startingDate))
       .map(async (sheet) => {
         const [lines, details] = await Promise.all([
-          bcClient.getTimeSheetLines(sheet.number),
-          bcClient.getAllTimeSheetDetails(sheet.number),
+          client.getTimeSheetLines(sheet.number),
+          client.getAllTimeSheetDetails(sheet.number),
         ]);
         return { sheet, lines, details };
       })
   );
 
+  checkCompany();
   // The line description can be edited. Prefer the actual internal task name.
   const internalJobs = new Set<string>();
   for (const { lines } of data) {
@@ -111,12 +121,13 @@ export async function loadMonthlyReport(username: string, month: Date, resourceN
           [
             job,
             new Map(
-              (await bcClient.getJobTasks(job)).map((task) => [task.jobTaskNo, task.description])
+              (await client.getJobTasks(job)).map((task) => [task.jobTaskNo, task.description])
             ),
           ] as const
       )
     )
   );
+  checkCompany();
   let incomplete = false;
   const weeks = data.map(({ sheet, lines, details }) => {
     const days = eachDayOfInterval({

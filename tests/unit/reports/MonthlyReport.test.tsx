@@ -3,9 +3,14 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MonthlyReport } from '@/components/reports/MonthlyReport';
 import { PrintButton } from '@/components/reports/PrintButton';
 
-vi.mock('@/hooks', () => ({
+vi.mock('@/services/auth', () => ({
+  resolveResourceIdentity: async ({ name }: { name: string }) => ({
+    photoUrl: name === 'Alex Demo' ? '/teammate.png' : null,
+  }),
+}));
+vi.mock('@/hooks', async () => ({
+  ...(await import('@/hooks/useResourcePhotos')),
   useCompanyBillableDefault: () => 80,
-  useResourcePhotos: () => ({ demo: '/teammate.png' }),
 }));
 vi.mock('@/services/bc/monthlyReport', () => ({
   loadMonthlyReport: async () => {

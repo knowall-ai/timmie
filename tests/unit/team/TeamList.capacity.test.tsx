@@ -80,7 +80,7 @@ describe('TeamList weekly capacity', () => {
     for (const resource of resources) {
       const link = await screen.findByRole('link', { name: 'Monthly report for ' + resource.name });
       const url = new URL(link.getAttribute('href')!, window.location.origin);
-      expect(url.pathname).toMatch(/\/reports\/monthly$/);
+      expect(url.pathname).toMatch(/\/team\/monthly$/);
       expect(url.searchParams.get('resource')).toBe(resource.number);
       expect(url.searchParams.get('month')).toMatch(/^\d{4}-\d{2}$/);
     }

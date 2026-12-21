@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadMonthlyReport } from '@/services/bc/monthlyReport';
+import { bumpCompanyGeneration } from '@/hooks/companyScope';
 import { bcClient } from '@/services/bc/bcClient';
 
 vi.mock('@/services/bc/projectService', () => ({
@@ -14,6 +15,9 @@ vi.mock('@/services/bc/projectService', () => ({
 
 vi.mock('@/services/bc/bcClient', () => ({
   bcClient: {
+    forCurrentCompany() {
+      return this;
+    },
     getResources: vi.fn(async () => [
       { number: 'other', type: 'Person', useTimeSheet: true, timeSheetOwnerUserId: 'DEMO' },
       {
@@ -147,6 +151,13 @@ describe('personal monthly report', () => {
 });
 
 describe('monthly reports from Team', () => {
+  it('stops before loading sheets when the company changes during resource lookup', async () => {
+    vi.clearAllMocks();
+    const pending = loadMonthlyReport('demo@example.invalid', new Date(), 'OTHER');
+    bumpCompanyGeneration();
+    await expect(pending).rejects.toThrow(/Company changed/);
+    expect(bcClient.getTimeSheetsStartingBetween).not.toHaveBeenCalled();
+  });
   it('only requests details from the selected resource’s visible sheets', async () => {
     vi.clearAllMocks();
     const report = await loadMonthlyReport('demo@example.invalid', new Date(2026, 11, 1), 'OTHER');
