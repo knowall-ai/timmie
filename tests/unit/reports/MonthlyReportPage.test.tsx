@@ -129,4 +129,18 @@ describe('monthly report links', () => {
     expect(await screen.findByText('Retry loading people')).toBeVisible();
     expect(screen.queryByRole('combobox')).toBeNull();
   });
+  it('ignores unrelated parameters on personal links', async () => {
+    window.history.replaceState(null, '', '?source=bookmark');
+    render(<MonthlyReportPage />);
+    await screen.findByRole('option', { name: 'My report' });
+    expect(screen.getByText('self')).toBeVisible();
+  });
+  it.each(['?resource=A', '?month=2026-12'])(
+    'rejects team selectors on personal links %s',
+    (query) => {
+      window.history.replaceState(null, '', query);
+      render(<MonthlyReportPage />);
+      expect(screen.getByRole('alert')).toBeVisible();
+    }
+  );
 });
