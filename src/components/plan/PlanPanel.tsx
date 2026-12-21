@@ -14,7 +14,8 @@ import {
   ChevronLeftIcon,
   ArrowTopRightOnSquareIcon,
 } from '@heroicons/react/24/outline';
-import { Card, Button, ExtensionPreviewWrapper, WeekNavigation } from '@/components/ui';
+import { getCustomerKey, uniqueCustomerOptions } from '@/utils/customerKey';
+import { Card, Button, Select, ExtensionPreviewWrapper, WeekNavigation } from '@/components/ui';
 import { PlanEntryModal } from './PlanEntryModal';
 import { PlanResourceModal } from './PlanResourceModal';
 import { PlanEditModal } from './PlanEditModal';
@@ -124,6 +125,7 @@ interface ResourceRowProps {
   /** Capacity flag for a cell, from every project's allocations */
   getCapacityFlag: CapacityFlagLookup;
   member: PlanTeamMember;
+  customerFiltered: boolean;
   days: Date[];
   selectedAllocationId: string | null;
   onSelectAllocation: (id: string | null) => void;
@@ -141,6 +143,7 @@ interface ResourceRowProps {
 function ResourceRow({
   getCapacityFlag,
   member,
+  customerFiltered,
   days,
   selectedAllocationId,
   onSelectAllocation,
@@ -390,7 +393,7 @@ function ResourceRow({
             plannedDays={member.plannedDays}
             from={days[0]}
             to={days[days.length - 1]}
-            isPerson
+            isPerson={!customerFiltered}
           />
         </div>
 
@@ -1558,6 +1561,24 @@ export function PlanPanel({
     startOfWeek(new Date(), { weekStartsOn: 1 })
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [customerFilter, setCustomerFilter] = useState<{
+    companyVersion: number;
+    key: string;
+  } | null>(null);
+  const customerOptions = useMemo(() => uniqueCustomerOptions(projects), [projects]);
+  const customerKey =
+    !projectCode &&
+    customerFilter?.companyVersion === companyVersion &&
+    customerOptions.some((c) => c.key === customerFilter.key)
+      ? customerFilter.key
+      : '';
+  const customerProjects = useMemo(
+    () =>
+      customerKey
+        ? new Set(projects.filter((p) => getCustomerKey(p) === customerKey).map((p) => p.number))
+        : null,
+    [projects, customerKey]
+  );
   const [extensionNotInstalled, setExtensionNotInstalled] = useState(false);
   const [localFullscreen, setLocalFullscreen] = useState(false);
   const [expandedMemberIds, setExpandedMemberIds] = useState<Set<string>>(new Set());
@@ -1831,17 +1852,44 @@ export function PlanPanel({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isFullscreen, isFullscreenHosted, selectedAllocationId, selectAllocation]);
 
+  // Only the grid and its totals are scoped. Capacity and reviews still use the full plan.
+  const customerMembers = useMemo(() => {
+    if (!customerProjects) return teamMembers;
+    const complete = cache && [...customerProjects].every((code) => cache.plannedDays.has(code));
+    return teamMembers.flatMap((member) => {
+      const allocations = member.allocations.filter((a) => customerProjects.has(a.projectNumber));
+      if (!allocations.length) return [];
+      const plannedDays = complete ? new Map<string, number>() : undefined;
+      if (plannedDays) {
+        for (const code of customerProjects) {
+          const days = cache?.plannedDays.get(code)?.get(member.number);
+          days?.forEach((hours, date) =>
+            plannedDays.set(date, (plannedDays.get(date) ?? 0) + hours)
+          );
+        }
+      }
+      return [
+        {
+          ...member,
+          allocations,
+          plannedDays,
+          totalHours: allocations.reduce((sum, a) => sum + a.totalHours, 0),
+        },
+      ];
+    });
+  }, [teamMembers, customerProjects, cache]);
+
   // Filter members by search and sort alphabetically
   const filteredMembers = useMemo(() => {
     const members = !searchQuery
-      ? teamMembers
-      : teamMembers.filter(
+      ? customerMembers
+      : customerMembers.filter(
           (m) =>
             m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             m.number.toLowerCase().includes(searchQuery.toLowerCase())
         );
     return members.slice().sort((a, b) => a.name.localeCompare(b.name));
-  }, [teamMembers, searchQuery]);
+  }, [customerMembers, searchQuery]);
 
   // Filter projects by search and sort alphabetically
   const filteredProjects = useMemo(() => {
@@ -1864,9 +1912,12 @@ export function PlanPanel({
           };
         });
     }
+    const scoped = customerProjects
+      ? projects.filter((p) => customerProjects.has(p.number))
+      : projects;
     const filtered = !searchQuery
-      ? projects
-      : projects.filter(
+      ? scoped
+      : scoped.filter(
           (p) =>
             p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             p.number.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -1875,7 +1926,7 @@ export function PlanPanel({
             )
         );
     return filtered.slice().sort((a, b) => a.name.localeCompare(b.name));
-  }, [projects, searchQuery, projectCode]);
+  }, [projects, searchQuery, projectCode, customerProjects]);
 
   // Toggle expanded row (Team view)
   const toggleMemberExpanded = (memberId: string) => {
@@ -2255,7 +2306,24 @@ export function PlanPanel({
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {!projectCode && (
+                <div className="w-48">
+                  <Select
+                    aria-label="Customer"
+                    className="h-9 py-1.5"
+                    value={customerKey}
+                    options={[
+                      { value: '', label: 'All Customers' },
+                      ...customerOptions.map((c) => ({ value: c.key, label: c.name })),
+                    ]}
+                    onChange={(event) => {
+                      setCustomerFilter({ companyVersion, key: event.target.value });
+                      selectAllocation(null);
+                    }}
+                  />
+                </div>
+              )}
               {/* Search */}
               <div className="relative">
                 <MagnifyingGlassIcon className="text-dark-400 absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
@@ -2411,6 +2479,7 @@ export function PlanPanel({
                         key={member.id}
                         getCapacityFlag={getCapacityFlag}
                         member={member}
+                        customerFiltered={!!customerProjects}
                         days={allDays}
                         selectedAllocationId={selectedAllocationId}
                         onSelectAllocation={selectAllocation}
@@ -2430,7 +2499,13 @@ export function PlanPanel({
                   ) : (
                     <div className="text-dark-400 py-12 text-center">
                       <UserGroupIcon className="text-dark-600 mx-auto mb-4 h-12 w-12" />
-                      <p>{searchQuery ? 'No resources match your search' : 'No resources found'}</p>
+                      <p>
+                        {searchQuery
+                          ? 'No resources match your search'
+                          : customerProjects
+                            ? 'No allocations for this customer in these weeks'
+                            : 'No resources found'}
+                      </p>
                     </div>
                   )
                 ) : // Projects View
@@ -2528,6 +2603,7 @@ export function PlanPanel({
                 setPreSelectedProjectCode(undefined);
                 setPreSelectedTeamTaskCode(undefined);
               }}
+              projectNumbers={customerProjects}
               resourceNumber={selectedMemberForPlan.number}
               resourceName={selectedMemberForPlan.name}
               selectedDate={selectedDateForPlan}

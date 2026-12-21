@@ -104,8 +104,10 @@ export const useProjectsStore = create<ProjectsStore>((set, get) => ({
             const { timeByStage, estimateHours, plannedHours } = projectFigures;
             return {
               ...project,
+              hoursPerDay: projectFigures.hoursPerDay,
               totalHours: timeByStage.total,
               timeByStage,
+              futurePlannedHours: projectFigures.futurePlannedHours,
               // No estimate (or plan) on the project: shown as "-"
               estimateHours: estimateHours > 0 ? estimateHours : undefined,
               plannedHours: plannedHours > 0 ? plannedHours : undefined,
