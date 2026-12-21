@@ -555,6 +555,7 @@ export function ReportsPanel() {
             totalHours,
             stages: p.stages,
             billablePercent: totalHours > 0 ? (p.billableHours / totalHours) * 100 : 0,
+            isAgent: p.resource.isAgent,
             isCurrentUser: false,
             photoUrl: photos[p.resource.id] ?? null,
             weekly,

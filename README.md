@@ -219,3 +219,9 @@ in to the Portal with Microsoft Entra ID, tests the connection and selects
 **Connect**. Only the origin and enabled flag are saved in Business Central.
 Project reports still require a project reporting role. Disconnecting pauses
 connected work while retaining project policy choices.
+
+### Agent time on projects
+
+With Timmie BC Extension 1.34 or later, select **AI Agent** after **GitHub Username** under **Thyme** on the Business Central Resource Card. Team, Reports and the project breakdown show a purple Agent tag. Use a dedicated resource per agent because the setting applies to all its entries, including past time.
+
+In **Spend vs Budget**, purple shows cumulative agent effort and green shows people above it. The top edge remains total spend. The cost view estimates both portions using the chart’s existing project-wide blended rate. Neither invoicing nor the forecast changes. Projects without tagged time retain the original chart.

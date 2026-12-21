@@ -74,6 +74,17 @@ describe('TeamList weekly capacity', () => {
     hours = {};
   });
 
+  it('labels only explicitly tagged resources', async () => {
+    resources = [
+      person('r1', 'R9001', 'Alex Contoso'),
+      person('r2', 'R9002', 'Casey', { isAgent: true }),
+    ];
+    render(<TeamList />);
+    const tag = await screen.findByText('Agent');
+    expect(tag.closest('tr')).toHaveTextContent('Casey');
+    expect(tag.closest('tr')).not.toHaveTextContent('Alex Contoso');
+  });
+
   it('keeps the current behaviour on extensions without weekly capacity', async () => {
     resources = [person('r1', 'R9001', 'Alex Contoso')];
     render(<TeamList />);

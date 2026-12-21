@@ -28,6 +28,7 @@ export interface BCCompany {
 }
 
 export interface BCResource {
+  isAgent?: boolean; // Resources API 1.34+, explicitly set on the Resource Card
   id: string;
   number: string;
   name: string; // BC field name (displayName alias)

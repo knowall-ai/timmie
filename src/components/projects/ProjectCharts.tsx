@@ -19,7 +19,6 @@ import {
   getMaxBackOffset,
   getMonthLabels,
   getNavStep,
-  getPointMarkerSize,
   getWeekStart,
   getWholeProjectWindow,
   isoWeekToDate,
@@ -478,6 +477,7 @@ function useMonthLabels(dates: Date[], weeks: number) {
 }
 
 interface WeeklyDataPoint {
+  agentHours?: number;
   week: string;
   hours: number;
   approvedHours: number;
@@ -872,6 +872,7 @@ function WeeklyBarChart({ data, weeksToShow, offsetWeeks, hoursPerDay }: WeeklyB
 }
 
 interface ProgressDisplayData {
+  agentTotal: number;
   week: string;
   cumulative: number;
   date: Date;
@@ -891,11 +892,10 @@ function generateProgressDisplayData(
   const currentWeekStart = getWeekStart(now);
   const currentWeekStr = getISOWeek(currentWeekStart);
 
-  // Create a map of week -> cumulative hours from the data
-  const cumulativeMap = new Map<string, number>();
-  for (const d of data) {
-    cumulativeMap.set(d.week, d.cumulative);
-  }
+  // Include hours before the visible window and carry both totals across gaps.
+  const sorted = [...data].sort((a, b) => a.week.localeCompare(b.week));
+  let cursor = 0;
+  let agentTotal = 0;
 
   // Calculate the end week (current week minus offset)
   const endWeekDate = new Date(currentWeekStart);
@@ -905,28 +905,20 @@ function generateProgressDisplayData(
   const weeks: ProgressDisplayData[] = [];
   let lastKnownCumulative = 0;
 
-  // Sort all data weeks to find cumulative before our display range
-  const sortedWeeks = Array.from(cumulativeMap.keys()).sort();
-
   for (let i = weeksToShow - 1; i >= 0; i--) {
     const weekDate = new Date(endWeekDate);
     weekDate.setDate(weekDate.getDate() - i * 7);
     const weekStr = getISOWeek(weekDate);
 
-    // Find the cumulative value: either from this week's data, or carry forward
-    if (cumulativeMap.has(weekStr)) {
-      lastKnownCumulative = cumulativeMap.get(weekStr)!;
-    } else {
-      // Find the most recent cumulative value before this week
-      for (const w of sortedWeeks) {
-        if (w <= weekStr && cumulativeMap.has(w)) {
-          lastKnownCumulative = cumulativeMap.get(w)!;
-        }
-      }
+    while (cursor < sorted.length && sorted[cursor].week <= weekStr) {
+      const entry = sorted[cursor++];
+      lastKnownCumulative = entry.cumulative;
+      agentTotal += entry.agentHours ?? 0;
     }
 
     weeks.push({
       week: weekStr,
+      agentTotal,
       cumulative: lastKnownCumulative,
       date: weekDate,
       isCurrentWeek: weekStr === currentWeekStr,
@@ -989,7 +981,6 @@ function ProgressLineChart({
   };
   // Tracked by week, not index, so changing the range can't leave it pointing past the data
   const [hoveredPointWeek, setHoveredPointWeek] = useState<string | null>(null);
-  const markerSize = getPointMarkerSize(weeksToShow);
 
   const displayData = useMemo(
     () => generateProgressDisplayData(data, weeksToShow, offsetWeeks),
@@ -1092,6 +1083,15 @@ function ProgressLineChart({
     // Minimum axis height: £500, 1 day
     return getNiceScale(max, isCost ? 500 : 1);
   }, [data, avgCostRate, forecastAtCompletion, budgetValue, showActual, isCost]);
+
+  const past =
+    showActual && avgCostRate !== null ? displayDataWithCost.filter((d) => !d.isFuture) : [];
+  const split = past.some((d) => d.agentTotal > 0);
+  const agentValue = (d: ProgressDisplayData) => d.agentTotal * (avgCostRate ?? 0);
+  const totalEdge = past.map((d, i) => xFor(i) + ',' + yFor(d.cumulativeCost));
+  const agentEdge = past.map((d, i) => xFor(i) + ',' + yFor(agentValue(d)));
+  const baseEdge = [xFor(past.length - 1) + ',100', xFor(0) + ',100'];
+  const hovered = hoveredIndex === null ? null : displayDataWithCost[hoveredIndex];
 
   // On-track line: straight from 0 on the project start date to the full budget on the end
   // date, so spend above it is ahead of plan and below it is behind. Uses the same equal
@@ -1224,41 +1224,42 @@ function ProgressLineChart({
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
           >
-            {/* Area fill - spent to date only */}
-            <path
-              d={(() => {
-                if (!showActual || displayDataWithCost.length < 2) return '';
-                const past = displayDataWithCost.filter((d) => !d.isFuture);
-                if (past.length < 2) return '';
-                const points = past.map((d, i) => {
-                  const x = xFor(i);
-                  return `${x},${yFor(d.cumulativeCost)}`;
-                });
-                return `M ${points.join(' L ')} L ${xFor(past.length - 1)},100 L ${xFor(0)},100 Z`;
-              })()}
-              fill="currentColor"
-              className="text-timmie-500/20"
-            />
-
-            {/* Spent line - to date only */}
-            <path
-              d={(() => {
-                if (!showActual || displayDataWithCost.length < 2) return '';
-                const points = displayDataWithCost
-                  .map((d, i) => ({ d, i }))
-                  .filter(({ d }) => !d.isFuture)
-                  .map(({ d, i }) => {
-                    const x = xFor(i);
-                    return `${x},${yFor(d.cumulativeCost)}`;
-                  });
-                return points.length > 1 ? `M ${points.join(' L ')}` : '';
-              })()}
-              fill="none"
-              stroke="currentColor"
-              className="text-timmie-500"
-              strokeWidth="2"
-              vectorEffect="non-scaling-stroke"
-            />
+            {past.length > 1 && (
+              <>
+                {split && (
+                  <polygon
+                    points={[...agentEdge, ...baseEdge].join(' ')}
+                    fill="currentColor"
+                    className="text-purple-400/45"
+                  />
+                )}
+                <polygon
+                  points={[...totalEdge, ...(split ? [...agentEdge].reverse() : baseEdge)].join(
+                    ' '
+                  )}
+                  fill="currentColor"
+                  className="text-timmie-500/20"
+                />
+                {split && (
+                  <polyline
+                    points={agentEdge.join(' ')}
+                    fill="none"
+                    stroke="currentColor"
+                    className="text-purple-400"
+                    strokeWidth="2"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
+                <polyline
+                  points={totalEdge.join(' ')}
+                  fill="none"
+                  stroke="currentColor"
+                  className="text-timmie-500"
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </>
+            )}
 
             {/* On-track line - grey dotted, start date (0) to end date (budget) */}
             {onTrack?.segment && (
@@ -1310,35 +1311,17 @@ function ProgressLineChart({
             </span>
           )}
 
-          {/* Points - separate layer to avoid stretching; smaller (or hover-only) at wide ranges */}
-          <div className="pointer-events-none absolute inset-0">
-            {displayDataWithCost.map((point, i) => {
-              const isHovered = hoveredIndex === i;
-              const emphasised = isHovered || point.isCurrentWeek;
-              if (markerSize === 'none' && !emphasised) return null;
-              return (
-                <div
-                  key={point.week}
-                  className={cn(
-                    'absolute -translate-x-1/2 -translate-y-1/2 rounded-full',
-                    point.isFuture
-                      ? 'bg-dark-800 border border-sky-400'
-                      : point.isCurrentWeek
-                        ? 'bg-timmie-400'
-                        : 'bg-timmie-500',
-                    emphasised
-                      ? markerSize === 'normal'
-                        ? 'h-3 w-3'
-                        : 'h-2 w-2'
-                      : markerSize === 'normal'
-                        ? 'h-2 w-2'
-                        : 'h-1.5 w-1.5'
-                  )}
-                  style={{ left: `${xFor(i)}%`, top: `${yFor(pointCost(point))}%` }}
-                />
-              );
-            })}
-          </div>
+          {hovered && hoveredIndex !== null && showActual && avgCostRate !== null && (
+            <div
+              aria-hidden="true"
+              data-testid="spend-hover-point"
+              className={cn(
+                'pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full',
+                hovered.isFuture ? 'bg-dark-800 border border-sky-400' : 'bg-timmie-400'
+              )}
+              style={{ left: xFor(hoveredIndex) + '%', top: yFor(pointCost(hovered)) + '%' }}
+            />
+          )}
 
           {/* Hover targets - one full-height column per week, so tooltips work at any range */}
           <div className="absolute inset-0 flex" onMouseLeave={() => setHoveredPointWeek(null)}>
@@ -1346,6 +1329,7 @@ function ProgressLineChart({
               <div
                 key={point.week}
                 className="h-full flex-1 cursor-pointer"
+                data-week={point.week}
                 onMouseEnter={() => setHoveredPointWeek(point.week)}
               />
             ))}
@@ -1369,6 +1353,18 @@ function ProgressLineChart({
                 })}
               </div>
               <div className="border-dark-500 mt-1 border-t pt-1">
+                {split && hovered && !hovered.isFuture && (
+                  <>
+                    <div className="text-timmie-400">
+                      People: {isCost ? '~' : ''}
+                      {formatValue(hovered.cumulativeCost - agentValue(hovered))}
+                    </div>
+                    <div className="text-purple-300">
+                      Agents: {isCost ? '~' : ''}
+                      {formatValue(agentValue(hovered))}
+                    </div>
+                  </>
+                )}
                 {/* Days follow the Time Spent eye in every unit */}
                 {showTimeSpent && (
                   <div className="text-gray-400">
@@ -1427,12 +1423,22 @@ function ProgressLineChart({
       </div>
 
       {/* Legend */}
-      {showBudget && budgetValue > 0 && (
-        <div className="mt-2 ml-12 flex items-center gap-4 text-xs text-gray-500">
-          <div className="flex items-center gap-1">
-            <span className="bg-timmie-500/50 inline-block h-2 w-4 rounded" />
-            <span>Spent</span>
-          </div>
+      {((showBudget && budgetValue > 0) || split) && (
+        <div className="mt-2 ml-12 flex flex-wrap items-center gap-4 text-xs text-gray-400">
+          {showActual && (
+            <>
+              <div className="flex items-center gap-1">
+                <span className="bg-timmie-500/50 inline-block h-2 w-4 rounded" />
+                <span>{split ? 'People' : 'Spent'}</span>
+              </div>
+              {split && (
+                <div className="flex items-center gap-1">
+                  <span className="inline-block h-2 w-4 rounded bg-purple-400/70" />
+                  <span>Agents</span>
+                </div>
+              )}
+            </>
+          )}
           {onTrack && (
             <div className="flex items-center gap-1">
               <span className="inline-block w-4 border-t-2 border-dotted border-gray-400" />
@@ -1445,10 +1451,12 @@ function ProgressLineChart({
               <span>Forecast ({formatValue(forecastAtCompletion)} at completion)</span>
             </div>
           )}
-          <div className="flex items-center gap-1">
-            <span className="inline-block h-2 w-4 rounded bg-blue-500/30" />
-            <span>Estimate</span>
-          </div>
+          {showBudget && budgetValue > 0 && (
+            <div className="flex items-center gap-1">
+              <span className="inline-block h-2 w-4 rounded bg-blue-500/30" />
+              <span>Estimate</span>
+            </div>
+          )}
         </div>
       )}
     </div>

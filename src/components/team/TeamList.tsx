@@ -57,6 +57,7 @@ import { getTimesheetCompletionColor, TIMESHEET_COMPLETION_DESCRIPTION } from '@
 ChartJS.register(ArcElement, Tooltip, Legend);
 
 interface TeamMember {
+  isAgent?: boolean;
   id: string;
   number: string; // Resource code/number from BC
   name: string;
@@ -213,6 +214,7 @@ export function TeamList() {
               nonBillableHours,
               weeklyBase: weekly ?? { hoursPerDay: capacity / 5, defaultHours: capacity },
               billablePercent,
+              isAgent: resource.isAgent,
               isCurrentUser: resource.id === currentUserResourceId,
               billableTargetPercent: resource.billableTargetPercent,
               billableTargetSet: resource.billableTargetSet,
