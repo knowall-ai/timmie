@@ -302,7 +302,7 @@ function ProjectName({ projectId, name }: ProjectNameProps) {
   );
 }
 
-export function ProjectHeader() {
+export function ProjectHeader({ onCompany }: { onCompany?: () => void }) {
   const { project, analytics } = useProjectDetailsStore();
   const selectedCompany = useCompanyStore((state) => state.selectedCompany);
   const toHref = useCompanyPath();
@@ -368,7 +368,21 @@ export function ProjectHeader() {
               {analytics?.billingMode && <BillingModeBadge mode={analytics.billingMode} />}
             </div>
             <ProjectName projectId={project.id} name={project.name} />
-            {project.customerName && <p className="mt-1 text-gray-400">{project.customerName}</p>}
+            {project.customerName && (
+              <p className="mt-1 text-gray-400">
+                {onCompany && project.customerNo ? (
+                  <button
+                    className="hover:text-brand cursor-pointer text-left underline decoration-dotted underline-offset-4"
+                    type="button"
+                    onClick={onCompany}
+                  >
+                    {project.customerName}
+                  </button>
+                ) : (
+                  project.customerName
+                )}
+              </p>
+            )}
             {/* Project dates */}
             <div className="mt-2 flex items-center gap-4 text-sm text-gray-500">
               <div className="flex items-center gap-1.5">
