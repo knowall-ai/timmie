@@ -3,6 +3,10 @@
 == My monthly report
 
 From Reports, choose *My monthly report* to review your own timesheets.
+From Team, choose *Monthly report* under a name to see that person's report.
+It opens in the month containing most of the selected week. The link keeps the
+company, resource and month. Business Central determines the visible timesheets.
+A resource unavailable in Team shows an error.
 
 ----
 < Reports                < December 2026 >    Print / Save as PDF

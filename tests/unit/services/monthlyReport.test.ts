@@ -14,6 +14,16 @@ vi.mock('@/services/bc/projectService', () => ({
 
 vi.mock('@/services/bc/bcClient', () => ({
   bcClient: {
+    getResources: vi.fn(async () => [
+      { number: 'other', type: 'Person', useTimeSheet: true, timeSheetOwnerUserId: 'DEMO' },
+      {
+        number: 'private',
+        type: 'Person',
+        useTimeSheet: true,
+        timeSheetOwnerUserId: 'DEMO',
+        privacyBlocked: true,
+      },
+    ]),
     getResourceForCurrentUser: vi.fn(async () => ({
       number: 'me',
       weeklyCapacitySet: true,
@@ -134,4 +144,29 @@ describe('personal monthly report', () => {
     expect(await loadMonthlyReport('demo@example.invalid', new Date())).toBeNull();
     expect(bcClient.getTimeSheetsStartingBetween).not.toHaveBeenCalled();
   });
+});
+
+describe('monthly reports from Team', () => {
+  it('only requests details from the selected resource’s visible sheets', async () => {
+    vi.clearAllMocks();
+    const report = await loadMonthlyReport('demo@example.invalid', new Date(2026, 11, 1), 'OTHER');
+    expect(bcClient.getResourceForCurrentUser).not.toHaveBeenCalled();
+    expect(bcClient.getTimeSheetsStartingBetween).toHaveBeenCalledWith(
+      '2026-11-25',
+      '2026-12-31',
+      'other'
+    );
+    expect(report?.weeks.map((w) => w.number)).toEqual(['other']);
+    expect(bcClient.getTimeSheetLines).toHaveBeenCalledTimes(1);
+    expect(bcClient.getTimeSheetLines).toHaveBeenCalledWith('other');
+  });
+  it.each(['', 'unknown', 'private'])(
+    'rejects unavailable resource "%s" without falling back to self',
+    async (value) => {
+      vi.clearAllMocks();
+      expect(await loadMonthlyReport('demo@example.invalid', new Date(), value)).toBeNull();
+      expect(bcClient.getResourceForCurrentUser).not.toHaveBeenCalled();
+      expect(bcClient.getTimeSheetsStartingBetween).not.toHaveBeenCalled();
+    }
+  );
 });

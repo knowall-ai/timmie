@@ -1,4 +1,5 @@
 import { eachDayOfInterval, endOfMonth, format, parseISO, startOfMonth, subDays } from 'date-fns';
+import { parseResourceParam } from '@/utils/teammateParam';
 import { bcClient } from './bcClient';
 import { projectService } from './projectService';
 import { teamConfig } from '@/config';
@@ -10,6 +11,7 @@ import {
   isAbsenceTask,
   isBillableEntry,
   isInternalProject,
+  isTeamMember,
   resolveWeeklyCapacity,
 } from '@/utils';
 
@@ -39,8 +41,19 @@ function leaveKind(line: BCTimeSheetLine, task?: string) {
   return 'other';
 }
 
-export async function loadMonthlyReport(username: string, month: Date) {
-  const resource = await bcClient.getResourceForCurrentUser(username);
+async function findTeamMember(value: string) {
+  const number = parseResourceParam(value);
+  if (!number) return null;
+  // Match the same visible people as Team. Never use a URL value as a BC filter.
+  const resources = await bcClient.getResources();
+  return resources.find((person) => isTeamMember(person) && person.number.toUpperCase() === number);
+}
+
+export async function loadMonthlyReport(username: string, month: Date, resourceNo?: string) {
+  const resource =
+    resourceNo === undefined
+      ? await bcClient.getResourceForCurrentUser(username)
+      : await findTeamMember(resourceNo);
   if (!resource?.number) return null;
 
   const first = startOfMonth(month);

@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import {
   ChevronUpDownIcon,
+  DocumentChartBarIcon,
   ArrowTopRightOnSquareIcon,
   UserGroupIcon,
   PencilSquareIcon,
@@ -153,6 +155,7 @@ export interface TeamTableProps {
   onEditTarget?: (row: TeamTableRow) => void;
   onEditCapacity?: (row: TeamTableRow) => void;
   onEditGitHub?: (row: TeamTableRow) => void;
+  monthlyReportHref?: (row: TeamTableRow) => string;
   /** Makes each name a button, e.g. to show just that person's report */
   onSelect?: (row: TeamTableRow) => void;
   /**
@@ -181,6 +184,7 @@ export function TeamTable({
   onEditTarget,
   onEditCapacity,
   onEditGitHub,
+  monthlyReportHref,
   onSelect,
   sort: controlledSort,
   onSortChange,
@@ -354,6 +358,17 @@ export function TeamTable({
                         )}
                       </p>
                       {member.email && <p className="text-dark-400 text-xs">{member.email}</p>}
+                      {monthlyReportHref && (
+                        <Link
+                          href={monthlyReportHref(member)}
+                          prefetch={false}
+                          aria-label={`Monthly report for ${member.name}`}
+                          className="text-brand mt-1 inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap hover:underline print:hidden"
+                        >
+                          <DocumentChartBarIcon className="size-4" />
+                          Monthly report
+                        </Link>
+                      )}
                       {showGitHub && (
                         <MemberGitHub
                           member={member}

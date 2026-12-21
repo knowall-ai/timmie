@@ -10,7 +10,7 @@ import {
   ChevronDownIcon,
   UserCircleIcon,
 } from '@heroicons/react/24/outline';
-import { useCompanyBillableDefault } from '@/hooks';
+import { useCompanyBillableDefault, useResourcePhotos } from '@/hooks';
 import { loadMonthlyReport, type Hours, type MonthlyReportData } from '@/services/bc/monthlyReport';
 import {
   cn,
@@ -193,8 +193,10 @@ function Week({
 export function MonthlyReport({
   username,
   month,
-  photo,
+  photo: ownPhoto,
+  resourceNo,
 }: {
+  resourceNo?: string;
   username: string;
   month: Date;
   photo: string | null;
@@ -205,7 +207,7 @@ export function MonthlyReport({
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    loadMonthlyReport(username, month)
+    loadMonthlyReport(username, month, resourceNo)
       .then((result) => {
         if (active) setData(result);
       })
@@ -215,7 +217,9 @@ export function MonthlyReport({
     return () => {
       active = false;
     };
-  }, [username, month, attempt]);
+  }, [username, month, resourceNo, attempt]);
+  const teamView = resourceNo !== undefined;
+  const photos = useResourcePhotos(teamView && data ? [data.resource] : [], username);
   const known = !!data && hasBillableTargetFields([data.resource]);
   const companyTarget = useCompanyBillableDefault(known);
   if (failed)
@@ -234,8 +238,16 @@ export function MonthlyReport({
       </p>
     );
   if (data === undefined) return <p role="status">Loading monthly report…</p>;
-  if (!data) return <p>No Business Central resource is linked to your account.</p>;
+  if (!data)
+    return (
+      <p role="alert">
+        {teamView
+          ? 'This team member is unavailable in the selected company.'
+          : 'No Business Central resource is linked to your account.'}
+      </p>
+    );
   const { resource, weeks, capacity } = data;
+  const photo = teamView ? photos[resource.id] : ownPhoto;
   const target = known ? resolveBillableTargetIfKnown(resource, companyTarget)?.percent : undefined;
   const name = resource.displayName || resource.name || resource.number;
 
