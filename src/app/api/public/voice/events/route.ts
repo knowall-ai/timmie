@@ -15,14 +15,17 @@ export function GET(request: Request) {
   const call = findCall(new URL(request.url).searchParams.get('call'), checked.ip);
   if (!call) return jsonError(404, 'No such call.');
 
+  const lastId = Number(request.headers.get('last-event-id'));
+  const resume = Number.isSafeInteger(lastId) && lastId > 0 && lastId <= call.sequence ? lastId : 0;
+  let sequence = call.sequence - call.backlog.length;
   const encoder = new TextEncoder();
   let cleanup = () => undefined as void;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       let open = true;
       const send = (update: CallUpdate) => {
-        if (!open) return;
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(update)}\n\n`));
+        if (!open || ++sequence <= resume) return;
+        controller.enqueue(encoder.encode(`id: ${sequence}\ndata: ${JSON.stringify(update)}\n\n`));
         if (update.type === 'ended') close();
       };
       const keepAlive = setInterval(

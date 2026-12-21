@@ -187,6 +187,11 @@ export function spendPass(pass: VerifiedPass, kind: 'chat' | 'voice', now = Date
   return true;
 }
 
+export function refundVoicePass(pass: VerifiedPass) {
+  const used = usage.get(pass.id);
+  if (used && used.voice > 0) used.voice--;
+}
+
 /** For tests. */
 export function resetPassUsage() {
   usage.clear();

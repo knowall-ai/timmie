@@ -48,6 +48,13 @@ export class RateLimiter {
     return { ok: true, retryAfterMs: 0 };
   }
 
+  /** Undo a failed reservation only in the windows that counted it. */
+  refund(key: string, started: number) {
+    this.hits.get(key)?.forEach((slot) => {
+      if (slot.start <= started && slot.count > 0) slot.count--;
+    });
+  }
+
   /** Drop keys whose every window has expired; if still full, drop the oldest. */
   private prune(now: number) {
     for (const [key, slots] of this.hits) {

@@ -13,6 +13,7 @@ interface LiveCallEntry {
   ip: string;
   listeners: Set<(update: CallUpdate) => void>;
   /** The last few updates, for a caption stream that connects a moment after the call. */
+  sequence: number;
   backlog: CallUpdate[];
   /** Timmie's finished replies, for the summary. Never the visitor's words. */
   replies: string[];
@@ -28,11 +29,19 @@ const calls = new Map<string, LiveCallEntry>();
 
 export function registerCall(ip: string, end: (reason: string) => void) {
   const key = randomBytes(24).toString('base64url');
-  const entry: LiveCallEntry = { ip, listeners: new Set(), backlog: [], replies: [], end };
+  const entry: LiveCallEntry = {
+    ip,
+    sequence: 0,
+    listeners: new Set(),
+    backlog: [],
+    replies: [],
+    end,
+  };
   calls.set(key, entry);
   return {
     key,
     publish(update: CallUpdate) {
+      entry.sequence++;
       entry.backlog.push(update);
       if (entry.backlog.length > 20) entry.backlog.shift();
       if (update.type === 'caption' && update.final && update.text.trim()) {

@@ -6,9 +6,10 @@ import {
   isAudioOnlyOffer,
   superviseLiveCall,
 } from '@/services/public-timmie/live';
+import { verifyPass, refundVoicePass, spendPass } from '@/services/public-timmie/pass';
 import { registerCall } from '@/services/public-timmie/live-calls';
 import { limiters, voiceCalls } from '@/services/public-timmie/rate-limit';
-import { PUBLIC_LIMITS } from '@/services/public-timmie/shared';
+import { PASS_HEADER, PUBLIC_LIMITS } from '@/services/public-timmie/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,8 +22,10 @@ export const dynamic = 'force-dynamic';
  * the visitor goes. One call per IP, five at once.
  */
 export async function POST(request: Request) {
-  const checked = guard(request, { pass: 'voice', limits: [limiters.voice] });
+  const checked = guard(request);
   if (!checked.ok) return checked.response;
+  const pass = verifyPass(request.headers.get(PASS_HEADER), checked.ip, checked.userAgent);
+  if (pass?.purpose !== 'voice') return jsonError(401, 'Please verify and try again.');
   const body = (await readJson(request, 24 * 1024)) as
     | { sdp?: unknown; greet?: unknown }
     | undefined;
@@ -40,15 +43,36 @@ export async function POST(request: Request) {
   if (slot === 'global') {
     return jsonError(503, 'Timmie is on other calls. Please try again shortly, or type instead.');
   }
+  const started = Date.now();
+  if (pass.expires <= started || !spendPass(pass, 'voice', started)) {
+    voiceCalls.end(checked.ip);
+    return jsonError(401, 'Please verify and try again.');
+  }
+  const reservation = limiters.voice.hit(checked.ip, started);
+  if (!reservation.ok) {
+    refundVoicePass(pass);
+    voiceCalls.end(checked.ip);
+    return jsonError(429, 'Please try again later.', {
+      'Retry-After': String(Math.ceil(reservation.retryAfterMs / 1000)),
+    });
+  }
+  function refund() {
+    if (checked.ok && pass) {
+      refundVoicePass(pass);
+      limiters.voice.refund(checked.ip, started);
+    }
+  }
   const busy = globalLimit(limiters.voiceGlobal);
   if (busy) {
+    refund();
     voiceCalls.end(checked.ip);
     return busy;
   }
 
-  const started = Date.now();
+  let created = false;
   try {
     const { sessionId, answerSdp } = await createLiveCall(config, sdp);
+    created = true;
     let end: (reason: string) => void = () => undefined;
     const call = registerCall(checked.ip, (reason) => end(reason));
     const supervised = superviseLiveCall(config, sessionId, {
@@ -66,6 +90,8 @@ export async function POST(request: Request) {
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (err) {
+    // Keep the global attempt cap even if the upstream service fails.
+    if (!created) refund();
     voiceCalls.end(checked.ip);
     logEvent({
       kind: 'voice',

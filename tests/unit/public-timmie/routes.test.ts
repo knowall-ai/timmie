@@ -4,6 +4,7 @@ import { POST as chat } from '@/app/api/public/chat/route';
 import { GET as getChallenge, POST as postPass } from '@/app/api/public/pass/route';
 import { GET as status } from '@/app/api/public/status/route';
 import { POST as summarise } from '@/app/api/public/summary/route';
+import { GET as events } from '@/app/api/public/voice/events/route';
 import { POST as voice } from '@/app/api/public/voice/session/route';
 import { registerCall, resetCalls } from '@/services/public-timmie/live-calls';
 import { issuePass, leadingZeroBits, resetPassUsage } from '@/services/public-timmie/pass';
@@ -351,6 +352,34 @@ describe('POST /api/public/voice/session', () => {
     const fetchMock = azureReplies('unused');
     expect((await place(nextIp())).status).toBe(503);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('returns the pass and IP budget after session creation fails', async () => {
+    configure();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const ip = nextIp();
+    const headers = passFor(ip, 'voice');
+    for (let i = 0; i < 3; i++) {
+      const response = await voice(
+        req('/api/public/voice/session', { ip, headers, body: { sdp: AUDIO_OFFER } })
+      );
+      expect(response.status).toBe(502);
+    }
+  });
+
+  it('resumes the caption stream after the last received update', async () => {
+    const ip = nextIp();
+    const call = registerCall(ip, () => {});
+    call.publish({ type: 'caption', text: 'Earlier', final: true });
+    call.publish({ type: 'caption', text: 'Later', final: true });
+    call.publish({ type: 'ended', reason: 'visitor' });
+    const stream = events(
+      req('/api/public/voice/events?call=' + call.key, { ip, headers: { 'last-event-id': '1' } })
+    );
+    const text = await stream.text();
+    expect(text).not.toContain('Earlier');
+    expect(text).toContain('Later');
+    expect(text).toContain('id: 2');
   });
 
   it('needs a voice pass and an audio-only offer', async () => {
