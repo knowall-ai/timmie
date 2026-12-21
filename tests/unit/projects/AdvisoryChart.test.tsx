@@ -64,7 +64,14 @@ it('shows current cases once, changes grouping and requests publication dates', 
   const entry = {
     id: 'CVE-2026-1234',
     severity: 'high',
-    cases: [{ ref: 'CASE-ABCDEF', repo: 'demo-web', status: 'AwaitingApproval' }],
+    cases: [
+      {
+        ref: 'CASE-ABCDEF',
+        link: 'abcdefghijklmnopqrstuv',
+        repo: 'demo-web',
+        status: 'AwaitingApproval',
+      },
+    ],
   };
   const get = vi.fn().mockImplementation(async (url: URL) => ({
     ok: true,
@@ -84,17 +91,27 @@ it('shows current cases once, changes grouping and requests publication dates', 
   vi.stubGlobal('fetch', get);
   render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
   await screen.findByText('CASE-ABCDEF');
+  expect(get.mock.calls[0][0].searchParams.get('basis')).toBe('published');
+  expect(screen.getByRole('link', { name: 'CASE-ABCDEF' })).toHaveAttribute(
+    'href',
+    purpleOrigins[0] + '/r/abcdefghijklmnopqrstuv'
+  );
+  expect(screen.getByRole('link', { name: 'CVE-2026-1234' })).toHaveAttribute(
+    'href',
+    purpleOrigins[0] + '/advisories/CVE-2026-1234'
+  );
+  expect(screen.getByText(/outside the displayed/)).toBeDefined();
   fireEvent.click(screen.getByText('By repository'));
   expect(screen.getByText(/demo-web/)).toBeDefined();
   fireEvent.click(screen.getByText('By status'));
   expect(screen.getAllByText(/Awaiting Approval/).length).toBeGreaterThan(1);
   const select = screen.getByLabelText('Group dates by');
   select.focus();
-  fireEvent.change(select, { target: { value: 'published' } });
-  await screen.findByText(/outside the displayed/);
+  fireEvent.change(select, { target: { value: 'matched' } });
+  await screen.findByText(/First recorded match/);
   expect(document.activeElement).toBe(select);
   expect(screen.getByText('By status').getAttribute('aria-pressed')).toBe('true');
-  expect(get.mock.calls[1][0].searchParams.get('basis')).toBe('published');
+  expect(get.mock.calls[1][0].searchParams.get('basis')).toBe('matched');
 });
 
 it('keeps all contract months on a compact axis with exact projections on tap', async () => {
@@ -120,7 +137,7 @@ it('keeps all contract months on a compact axis with exact projections on tap', 
       ok: true,
       json: async () => ({
         version: 2,
-        basis: 'matched',
+        basis: 'published',
         start: '2026-01-01',
         end: '2026-12-31',
         months,
@@ -156,16 +173,16 @@ it('keeps all contract months on a compact axis with exact projections on tap', 
   expect(screen.queryByRole('region', { name: 'Month details' })).toBeNull();
 });
 it.each([403, 503])(
-  'recovers from publication failure %i without keeping stale data',
+  'recovers from match request failure %i without keeping stale data',
   async (status) => {
     const get = vi.fn(async (url: URL) =>
-      url.searchParams.get('basis') === 'published'
+      url.searchParams.get('basis') === 'matched'
         ? { ok: false, status }
         : {
             ok: true,
             json: async () => ({
               version: 2,
-              basis: 'matched',
+              basis: 'published',
               start: null,
               end: null,
               months: [
@@ -188,8 +205,8 @@ it.each([403, 503])(
     fireEvent.click(await screen.findByText('By repository'));
     fireEvent.click(screen.getByText(/Linear/));
     expect(screen.getByRole('button', { name: /January 2027/ }).textContent).toContain('’27');
-    fireEvent.change(screen.getByLabelText('Group dates by'), { target: { value: 'published' } });
-    const back = await screen.findByText(/Return to first project match/);
+    fireEvent.change(screen.getByLabelText('Group dates by'), { target: { value: 'matched' } });
+    const back = await screen.findByText(/Show advisory publication/);
     expect(screen.queryByText('Demo history')).toBeNull();
     fireEvent.click(back);
     await screen.findByText('Demo history');
