@@ -122,4 +122,11 @@ describe('TIMMIE_AI_RESOURCES at runtime', () => {
     await loadAiResources(vi.fn(async () => Promise.reject(new Error('offline'))));
     expect(isAiResource('AI-USAGE')).toBe(true);
   });
+  it('retries configuration after a transient failure', async () => {
+    setAiResources(undefined);
+    await loadAiResources(async () => new Response(null, { status: 503 }));
+    await loadAiResources(async () => Response.json({ aiResources: 'MACHINE' }));
+    expect(getAiResourceNos().has('MACHINE')).toBe(true);
+    setAiResources(undefined);
+  });
 });

@@ -35,7 +35,9 @@ export function loadAiResources(fetcher: typeof fetch = fetch): Promise<void> {
       } catch {
         // Keep the default
       }
-    })();
+    })().finally(() => {
+      if (runtimeAiResources === undefined) loading = null;
+    });
   }
   return loading;
 }

@@ -253,6 +253,7 @@ export interface BCTimeEntry {
   // /jobCostEntries. Only Resource entries' quantity is hours.
   type?: string;
   number?: string; // The resource, item or G/L account number
+  resourceNo?: string; // Alternative identifier on resource-only entries
   // The resource's type, "Person" or "Machine" (e.g. AI usage), on Resource entries from
   // /jobCostEntries (Timmie BC Extension 1.28.0.0+); blank on other entries, undefined before
   resourceType?: string;

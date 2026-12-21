@@ -665,7 +665,7 @@ export function ProjectKPICards() {
                       className="mt-1 flex items-center gap-1 text-xs text-amber-400"
                     >
                       <ExclamationTriangleIcon className="h-3.5 w-3.5 shrink-0" />
-                      Posted costs couldn&apos;t be loaded; figures incomplete
+                      Some posted costs are unavailable — figures incomplete
                     </p>
                   )}
                   {kpi.margin && !isHidden && !marginHidden && !costsIncomplete && (

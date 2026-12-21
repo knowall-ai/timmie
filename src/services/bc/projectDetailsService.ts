@@ -137,8 +137,7 @@ export interface ProjectAnalytics {
   invoicedPrice: number; // Σ price (project currency) of posted Usage Job Ledger Entries of every type (not Sale entries)
   invoicedPriceBreakdown: CostBreakdown; // By Resource/Item/G/L Account
   invoicedPriceLCY: number; // The same in LCY, for the margin against actualCost (LCY)
-  // The posted entries couldn't be read (e.g. 401, 500), so actual cost, invoiced price and
-  // the margin are missing, not zero
+  // Some or all posted entries are unavailable. Keep known amounts but hide margin.
   costsIncomplete: boolean;
   unpostedBillable: number; // Estimated: hoursUnposted × average billable rate
 
@@ -245,7 +244,11 @@ export function summarizePostedEntries(
 ): PostedEntryTotals {
   const entries = allEntries.filter(isUsageEntry);
   const keyOf = (entry: BCTimeEntry) =>
-    breakdownKey(allTypes ? entry.type : 'Resource', entry.number, entry.resourceType);
+    breakdownKey(
+      allTypes ? entry.type : 'Resource',
+      entry.number ?? (allTypes ? undefined : entry.resourceNo),
+      entry.resourceType
+    );
   const cost = sumBreakdown(entries, keyOf, (entry) => entry.totalCost);
   const price = sumBreakdown(entries, keyOf, timeEntryPriceProjectCurrency);
   let hoursPosted = 0;
@@ -805,6 +808,8 @@ export const projectDetailsService = {
     let costsIncomplete = false;
     try {
       const { entries, allTypes } = await postedEntriesPromise;
+      // Legacy time entries omit Item and G/L costs. Keep the hours but suppress margin.
+      costsIncomplete = !allTypes;
       posted = summarizePostedEntries(entries, { allTypes });
     } catch (error) {
       // jobCostEntries failed for a reason other than not being there: show the costs as

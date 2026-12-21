@@ -195,6 +195,14 @@ describe('summarizePostedEntries', () => {
     });
   });
 
+  it('recognises resource-only entries with just resourceNo', () => {
+    const totals = summarizePostedEntries(
+      [{ ...aiUsage, number: undefined, resourceNo: 'AI-USAGE', resourceType: undefined }],
+      { allTypes: false }
+    );
+    expect(totals.hoursPosted).toBe(0);
+    expect(totals.actualCostBreakdown.ai).toBe(aiUsage.totalCost);
+  });
   it('never counts Item quantities as hours either', () => {
     const totals = summarizePostedEntries(
       [entry({}), entry({ id: 'e3', type: 'Item', quantity: 5, totalCost: 50, totalPrice: 70 })],
@@ -326,7 +334,7 @@ describe('project analytics from jobCostEntries', () => {
     const a = await projectDetailsService.getProjectAnalytics('PR00010');
 
     expect(client.getTimeEntries).toHaveBeenCalledWith('PR00010');
-    expect(a.costsIncomplete).toBe(false);
+    expect(a.costsIncomplete).toBe(true);
     expect(a.hoursPosted).toBe(8);
     expect(a.actualCost).toBe(400);
     expect(a.actualCostBreakdown).toEqual({
