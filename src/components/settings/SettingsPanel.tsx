@@ -44,22 +44,29 @@ export function SettingsPanel() {
 
   // Re-fetch company info when selected company changes
   useEffect(() => {
+    let live = true;
     async function fetchCompanyInfo() {
       setIsLoading(true);
       setError(null);
       try {
         const response = await bcClient.getCompanyInfo();
-        setCompanyInfo(response);
+        if (live) setCompanyInfo(response);
       } catch {
+        if (!live) return;
+        setCompanyInfo(null);
         setError('Failed to load company information');
         toast.error('Failed to load company information. Please try refreshing the page.');
       } finally {
-        setIsLoading(false);
+        if (live) setIsLoading(false);
       }
     }
     fetchCompanyInfo();
+    return () => {
+      live = false;
+    };
   }, [selectedCompany]);
 
+  const connected = !!companyInfo && !error;
   if (isLoading) {
     return (
       <div className="flex h-64 items-center justify-center">
@@ -70,6 +77,28 @@ export function SettingsPanel() {
 
   return (
     <div className="space-y-6">
+      {/* Connection Status */}
+      <Card variant="bordered" className="p-6">
+        <h2 className="mb-4 text-lg font-semibold text-white">Connection Status</h2>
+        <div className="flex items-center gap-2">
+          <div
+            className={`h-3 w-3 rounded-full ${connected ? 'bg-green-500' : 'bg-amber-400'}`}
+          ></div>
+          <p className="text-dark-100">
+            {connected
+              ? 'Connected to Business Central'
+              : 'Could not verify the Business Central connection'}
+          </p>
+        </div>
+        <p className="text-dark-400 mt-2 text-sm">
+          Environment:{' '}
+          {selectedCompany?.environment
+            ? selectedCompany.environment.charAt(0).toUpperCase() +
+              selectedCompany.environment.slice(1)
+            : 'Unknown'}
+        </p>
+      </Card>
+
       {/* User Information */}
       <Card variant="bordered" className="p-6">
         <div className="mb-4 flex items-center gap-3">
@@ -276,22 +305,6 @@ export function SettingsPanel() {
       <CompanyBillableTargetSettings />
 
       <LicenceAccessSettings />
-
-      {/* Connection Status */}
-      <Card variant="bordered" className="p-6">
-        <h2 className="mb-4 text-lg font-semibold text-white">Connection Status</h2>
-        <div className="flex items-center gap-2">
-          <div className="h-3 w-3 rounded-full bg-green-500"></div>
-          <p className="text-dark-100">Connected to Business Central</p>
-        </div>
-        <p className="text-dark-400 mt-2 text-sm">
-          Environment:{' '}
-          {selectedCompany?.environment
-            ? selectedCompany.environment.charAt(0).toUpperCase() +
-              selectedCompany.environment.slice(1)
-            : 'Unknown'}
-        </p>
-      </Card>
     </div>
   );
 }

@@ -81,3 +81,39 @@ it('does not send company identifiers to untrusted locations', () => {
   ])
     expect(trustedPortal(value)).toBeNull();
 });
+
+it.each([
+  [401, 'Sign in to Purple Team'],
+  [403, 'Access denied'],
+  [404, 'company and environment'],
+  [409, 'saved Portal URL'],
+  [503, 'Business Central setup'],
+] as const)('explains a %s during initial verification and on retry', async (status, reason) => {
+  client.getTimmieSetup.mockResolvedValue({
+    ...setup,
+    purpleTeamEnabled: true,
+    purpleTeamUrl: portal,
+  });
+  request.mockResolvedValue({ status });
+  render(<PurpleIntegration />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+  const link = screen.getByRole('link', { name: 'Sign in with Microsoft Entra ID' });
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link.querySelector('svg')).toBeTruthy();
+  fireEvent.click(screen.getByText('Test connection'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+  expect(client.setPurpleIntegration).not.toHaveBeenCalled();
+});
+it.each([
+  [new TypeError('private details'), 'browser could not reach'],
+  [new DOMException('private details', 'TimeoutError'), '15 seconds'],
+] as const)('allows a retry after %s', async (error, reason) => {
+  request
+    .mockRejectedValueOnce(error)
+    .mockResolvedValueOnce({ ok: true, json: async () => response });
+  await open();
+  expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+  expect(screen.queryByText(/private details/)).toBeNull();
+  fireEvent.click(screen.getByText('Test connection'));
+  await screen.findByText('Test passed');
+});
