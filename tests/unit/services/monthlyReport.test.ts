@@ -75,7 +75,7 @@ vi.mock('@/services/bc/bcClient', () => ({
       { lineNo: 6, type: 'Absence', description: 'Sick leave' },
       { lineNo: 7, type: 'Job', jobNo: 'C', chargeable: false },
     ]),
-    getAllTimeSheetDetails: async (no: string) => {
+    getAllTimeSheetDetails: vi.fn(async (no: string) => {
       const row = (date: string, timeSheetLineNo: number, quantity: number) => ({
         date,
         timeSheetLineNo,
@@ -96,7 +96,7 @@ vi.mock('@/services/bc/bcClient', () => ({
             row('2026-12-31', 1, 3),
             row('2027-01-01', 1, 8),
           ];
-    },
+    }),
   },
 }));
 
@@ -158,6 +158,20 @@ describe('monthly reports from Team', () => {
     await expect(pending).rejects.toThrow(/Company changed/);
     expect(bcClient.getTimeSheetsStartingBetween).not.toHaveBeenCalled();
   });
+  it.each(['getResources', 'getTimeSheetsStartingBetween'] as const)(
+    'stops when Business Central denies %s without falling back to self',
+    async (method) => {
+      vi.clearAllMocks();
+      const denied = new Error('BC Custom API Error (403)');
+      vi.mocked(bcClient[method]).mockRejectedValueOnce(denied);
+      await expect(
+        loadMonthlyReport('demo@example.invalid', new Date(2026, 11, 1), 'OTHER')
+      ).rejects.toBe(denied);
+      expect(bcClient.getResourceForCurrentUser).not.toHaveBeenCalled();
+      expect(bcClient.getTimeSheetLines).not.toHaveBeenCalled();
+      expect(bcClient.getAllTimeSheetDetails).not.toHaveBeenCalled();
+    }
+  );
   it('only requests details from the selected resource’s visible sheets', async () => {
     vi.clearAllMocks();
     const report = await loadMonthlyReport('demo@example.invalid', new Date(2026, 11, 1), 'OTHER');

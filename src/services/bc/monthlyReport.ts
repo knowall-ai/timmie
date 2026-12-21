@@ -47,7 +47,9 @@ async function findTeamMember(client: typeof bcClient, value: string) {
   if (!number) return null;
   // Match the same visible people as Team. Never use a URL value as a BC filter.
   const resources = await client.getResources();
-  return resources.find((person) => isTeamMember(person) && person.number.toUpperCase() === number);
+  return resources.find(
+    (person) => isTeamMember(person) && person.number?.toUpperCase() === number
+  );
 }
 
 export async function loadMonthlyReport(username: string, month: Date, resourceNo?: string) {
