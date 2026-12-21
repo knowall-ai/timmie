@@ -739,7 +739,14 @@ function ProjectForecast({ project }: { project: Project }) {
   const noPlan = planned === 0 && project.status === 'active';
   const variance = forecast !== undefined && estimate ? forecast - estimate : undefined;
   const over = variance !== undefined && variance > 0.000001;
-  const near = forecast !== undefined && estimate && forecast >= estimate * 0.9;
+  const ratio =
+    forecast !== undefined && estimate && estimate > 0 ? forecast / estimate : undefined;
+  const atBudget = ratio !== undefined && ratio >= 1 - Number.EPSILON;
+  const aboveLimit = ratio !== undefined && ratio > 1.2 + Number.EPSILON;
+  const percent = ratio === undefined ? undefined : Math.round(ratio * 100);
+  // Keep rounding from showing an out-of-band value as exactly 100% or 120%.
+  const label =
+    aboveLimit && percent === 120 ? '>120' : !atBudget && percent === 100 ? '<100' : percent;
   return (
     <>
       <td
@@ -760,9 +767,11 @@ function ProjectForecast({ project }: { project: Project }) {
         ) : noPlan && !over ? (
           <span className="text-gray-400">Unplanned</span>
         ) : (
-          <div className={cn(over ? 'text-red-400' : near ? 'text-amber-400' : 'text-white')}>
+          <div
+            className={cn(aboveLimit ? 'text-red-400' : atBudget ? 'text-amber-400' : 'text-white')}
+          >
             {days(forecast)}
-            {estimate ? ' (' + getPercentOfEstimate(forecast, estimate) + '%)' : null}
+            {label !== undefined ? ' (' + label + '%)' : null}
             {variance !== undefined && (
               <div className="text-xs">
                 {Math.abs(variance) < 0.000001
