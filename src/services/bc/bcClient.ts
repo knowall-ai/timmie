@@ -245,11 +245,18 @@ class BusinessCentralClient {
   // The current company's names, fetched once per company (see getCompanyNames)
   private _companyNames: { key: string; promise: Promise<string[]> } | null = null;
 
-  constructor() {
+  constructor(selection?: { companyId: string; environment: BCEnvironmentType }) {
     // Try to load from localStorage, fall back to env vars
-    const stored = this.loadStoredSelection();
+    const stored = selection ?? this.loadStoredSelection();
     this._companyId = stored.companyId;
     this._environment = stored.environment;
+  }
+
+  /** A separate client for multi-step reads. The app can switch companies between awaits. */
+  forCurrentCompany(): BusinessCentralClient {
+    const client = new BusinessCentralClient(this);
+    client._extensionInstalled = this._extensionInstalled;
+    return client;
   }
 
   private loadStoredSelection(): { companyId: string; environment: BCEnvironmentType } {

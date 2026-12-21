@@ -3,26 +3,34 @@
 == My monthly report
 
 From Reports, choose *My monthly report* to review your own timesheets.
+From Team, choose *Monthly report* under a name to see that person's report.
+It opens in the month containing most of the selected week. The link keeps the
+company, resource and month. Business Central determines the visible timesheets.
+A resource unavailable in Team shows an error.
 
 ----
-< Reports                < December 2026 >              Print
+< Reports   Person [My report v]   < December 2026 >    Print / Save as PDF
 
-(Photo)  Name                                  (80% dial)
+(Photo)  Monthly report for Name                                  (80% dial)
          December 2026                         Target 80%
          Billable hours / worked hours
 
 Billable days     Sick days     Holiday days     Other leave days
 
 Weekly timesheets                                3 of 5 approved
-30 Nov – 6 Dec    Mon  Tue  Wed  Thu  Fri  Sat  Sun    (88% dial)
-Timesheet no.     8h   8h   8h   8h   8h   –    –
-[Approved]        40h worked · 35h billable · 5h non-billable
-                  40h expected · Balanced
+30 Nov – 6 Dec    40h worked · 35h billable · 5h non-billable   (88% dial)
+Timesheet no.     40h expected · Balanced
+[Approved]        Show days
 ----
 
-The month picker reloads the report. Print also supports saving a PDF.
-On narrow screens the dial sits below the hours.
-A missing profile picture falls back to initials.
+The Person selector switches between eligible team members and keeps the selected month.
+Choose My report to return to your own figures from Reports. Team links keep the selected resource in the URL.
+Business Central controls which timesheets you can read. The selector is omitted from printouts.
+The month picker reloads the report. Show days expands a single timesheet.
+On narrow screens the hours sit below the dates and dial.
+A missing profile picture falls back to a profile icon beside the person's name.
+Choose Print / Save as PDF and select Save as PDF in the browser dialog.
+The printout always shows the weekly summaries and omits the daily breakdowns.
 The report distinguishes loading, missing resource, empty month and retryable errors.
 
 Weekly figures include grey dates outside the month. Monthly billability divides
