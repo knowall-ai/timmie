@@ -200,7 +200,7 @@ export function bcErrorText(
   fallback = 'Something went wrong. Please try again.'
 ): string {
   if (!(error instanceof Error)) return fallback;
-  const m = /BC API Error \((\d+)\): ([\s\S]*)$/.exec(error.message);
+  const m = /BC (?:Custom )?API Error \((\d+)\): ([\s\S]*)$/.exec(error.message);
   if (!m) return error.message || fallback;
   try {
     const message: string | undefined = JSON.parse(m[2])?.error?.message;
@@ -263,4 +263,26 @@ export function sourceLinkCandidates(
     }
   }
   return out;
+}
+
+/**
+ * What to tell the user when "Always map this" couldn't save its link after the entry saved.
+ * Business Central refuses a link the project already has, which isn't a failure: the entry
+ * is saved and Poppie already maps the source there, so it's a warning, not an error.
+ */
+export function linkFailureNotice(
+  message: string,
+  jobNo: string,
+  label: string
+): { kind: 'warning' | 'error'; text: string } {
+  // Project numbers are Code[20], so they can hold spaces
+  const linkedTo = /already linked to project (.+?)\.?$/i.exec(message.trim())?.[1]?.trim();
+  if (!linkedTo) return { kind: 'error', text: `Entry saved, but the link wasn't: ${message}` };
+  return {
+    kind: 'warning',
+    text:
+      linkedTo.toUpperCase() === jobNo.toUpperCase()
+        ? `Entry saved. Poppie already maps ${label} to ${jobNo}.`
+        : `Entry saved. ${message}`,
+  };
 }

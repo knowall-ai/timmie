@@ -6,7 +6,7 @@ import {
   getWeekStart,
   buildUOMConversionMap,
   convertToHours,
-  getHoursPerDay,
+  projectHoursPerDay,
   isBudgetPlanningLine,
   isBillablePlanningLine,
   sumPlannedHours,
@@ -556,22 +556,7 @@ export const projectDetailsService = {
       // This allows us to convert DAY to HOURS (e.g., 1 DAY = 7.5 HOURS)
       const uomConversionMap = buildUOMConversionMap(resourceUnitsOfMeasure);
 
-      // Derive hoursPerDay from an actual DAY-based resource in the planning lines
-      // (picks the first resource that has a non-1 HOUR factor configured in BC)
-      const resourceNosInProject = [
-        ...new Set(
-          planningLines
-            .filter((l: BCJobPlanningLine) => l.type === 'Resource')
-            .map((l: BCJobPlanningLine) => l.number)
-        ),
-      ];
-      for (const resNo of resourceNosInProject) {
-        const hpd = getHoursPerDay(resourceUnitsOfMeasure, resNo);
-        if (hpd !== 8) {
-          hoursPerDay = hpd;
-          break;
-        }
-      }
+      hoursPerDay = projectHoursPerDay(planningLines, uomConversionMap);
 
       // Hours Planned: shared helper — sums Resource Budget lines and converts
       // each quantity to hours via the per-resource UoM map.

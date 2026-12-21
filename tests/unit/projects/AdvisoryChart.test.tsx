@@ -1,0 +1,61 @@
+import { purpleOrigins } from '@/services/purple';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { AdvisoryChart } from '@/components/projects/AdvisoryChart';
+vi.mock('@/services/bc/bcClient', () => ({
+  bcClient: { companyId: 'demo', environment: 'sandbox' },
+}));
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+describe('project CVE report', () => {
+  it('shows six columns, distinguishing no history, zero and severity details', async () => {
+    const months = Array.from({ length: 6 }, (_, i) => ({
+      month: '2026-0' + (i + 1),
+      advisories: i === 0 ? null : i === 1 ? [{ id: 'CVE-2026-9999', severity: 'high' }] : [],
+    }));
+    const get = vi.fn().mockResolvedValue({ ok: true, json: async () => months });
+    vi.stubGlobal('fetch', get);
+    render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
+    const bars = await screen.findAllByRole('button');
+    expect(bars).toHaveLength(6);
+    expect(get.mock.calls[0][0].searchParams.get('project')).toBe('demo-id');
+    expect(bars[0].textContent).toContain('—');
+    expect(bars[2].textContent).toContain('0');
+    fireEvent.focus(bars[1]);
+    expect(screen.getByRole('tooltip').textContent).toContain('CVE-2026-9999');
+    expect(screen.getByRole('tooltip').textContent).toContain('High');
+    fireEvent.keyDown(bars[1], { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+  it('stacks severity counts in legend order and announces the breakdown', async () => {
+    const months = Array.from({ length: 6 }, (_, i) => ({
+      month: '2026-0' + (i + 1),
+      advisories: ['low', 'critical', 'high', 'high'].map((severity, j) => ({
+        id: 'CVE-2026-' + (9000 + j),
+        severity,
+      })),
+    }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => months }));
+    render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
+    const bar = await screen.findByRole('button', {
+      name: /Jan 26, 4 new CVEs, 1 Critical, 2 High, 1 Low/,
+    });
+    const segments = Array.from(bar.querySelectorAll('span > span'));
+    expect(segments.map((s) => s.className)).toEqual(['bg-red-400', 'bg-orange-400', 'bg-sky-400']);
+    expect(segments.map((s) => (s as HTMLElement).style.flexGrow)).toEqual(['1', '2', '1']);
+    expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
+      'Critical',
+      'High',
+      'Medium',
+      'Low',
+      'Unscored',
+    ]);
+  });
+  it('keeps unavailable results separate from zero', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403 }));
+    render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
+    await screen.findByText(/history unavailable/);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+});

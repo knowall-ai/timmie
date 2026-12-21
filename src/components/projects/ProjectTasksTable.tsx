@@ -9,6 +9,7 @@ import { useCompanyPath } from '@/hooks/useCompanyPath';
 import { Card } from '@/components/ui';
 import {
   cn,
+  formatProjectDays,
   getBCResourceUrl,
   getBCJobTaskUrl,
   buildReportQuery,
@@ -36,7 +37,7 @@ type GroupBy = 'month' | 'task' | 'team';
 const GROUP_BY_OPTIONS: { value: GroupBy; label: string }[] = [
   { value: 'month', label: 'By Month' },
   { value: 'task', label: 'By Task' },
-  { value: 'team', label: 'By Team' },
+  { value: 'team', label: 'By Person' },
 ];
 
 // Time spent, by stage and in all: these cells link to their entries on Reports
@@ -73,7 +74,7 @@ const STATUS_COLUMNS: {
   // The stages add up to this, so it comes after them
   {
     key: 'hours',
-    label: 'Spent Total',
+    label: 'Spent Days',
     text: 'text-white',
     subText: 'text-gray-400',
     hint: 'All time spent: Posted + Approved + Submitted + Unsubmitted, and any Rejected',
@@ -110,9 +111,6 @@ type EntriesHref = (scope: EntriesScope, key: SpentKey) => string | null;
 
 // null = BC's own order (Job Task No. / Resource No.); otherwise a column, highest or lowest first
 type SortState = { key: StatusKey; dir: 'desc' | 'asc' } | null;
-
-const formatHours = (value: number, key: StatusKey) =>
-  key === 'hours' || value > 0 ? value.toFixed(1) : '-';
 
 function sortRows<T extends StatusRow>(
   rows: T[],
@@ -200,10 +198,14 @@ function StatusCells({
   scope?: EntriesScope;
   entriesHref?: EntriesHref;
 }) {
+  const hoursPerDay = useProjectDetailsStore((state) => state.analytics?.hoursPerDay);
   return (
     <>
       {STATUS_COLUMNS.map((col) => {
-        const text = formatHours(row[col.key], col.key);
+        const text =
+          col.key === 'hours' || row[col.key] > 0
+            ? formatProjectDays(row[col.key], hoursPerDay)
+            : '-';
         // Hours link to the entries behind them; a dash (none) doesn't, nor does planned work
         const href =
           col.key !== 'futurePlannedHours' && scope && entriesHref && row[col.key] > 0

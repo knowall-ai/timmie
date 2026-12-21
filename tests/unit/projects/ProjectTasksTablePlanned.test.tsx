@@ -45,15 +45,18 @@ Object.assign(analytics, {
 });
 
 vi.mock('@/hooks/useProjectDetailsStore', () => ({
-  useProjectDetailsStore: () => ({
-    analytics,
-    tasks: [
-      { id: 't1', code: '100', name: 'Design' },
-      { id: 't2', code: '200', name: 'Build' },
-    ],
-    project: { code: 'PR00010' },
-    isLoadingAnalytics: false,
-  }),
+  useProjectDetailsStore: (select?: (state: { analytics: typeof analytics }) => unknown) =>
+    select
+      ? select({ analytics })
+      : {
+          analytics,
+          tasks: [
+            { id: 't1', code: '100', name: 'Design' },
+            { id: 't2', code: '200', name: 'Build' },
+          ],
+          project: { code: 'PR00010' },
+          isLoadingAnalytics: false,
+        },
 }));
 vi.mock('@/hooks/useCompanyPath', () => ({ useCompanyPath: () => (path: string) => path }));
 vi.mock('@/hooks/useCompanyStore', () => {
@@ -79,7 +82,7 @@ const footerCells = () =>
     .map((c) => c.textContent);
 
 describe('ProjectTasksTable Planned column', () => {
-  it('shows Spent Total and Planned, with the planned hours totalled in every grouping', () => {
+  it('shows Spent Days and Planned, with the planned hours totalled in every grouping', () => {
     render(<ProjectTasksTable />);
 
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
@@ -89,24 +92,24 @@ describe('ProjectTasksTable Planned column', () => {
       'Approved',
       'Submitted',
       'Unsubmitted',
-      'Spent Total',
+      'Spent Days',
       'Planned',
     ]);
     // Total, the five spent columns, then Planned: the Planned card's 18h
-    expect(footerCells()).toEqual(['Total', '-', '4.0', '-', '-', '4.0', '18.0']);
+    expect(footerCells()).toEqual(['Total', '-', '0.5d', '-', '-', '0.5d', '2.3d']);
 
     // A task with planned work but no time yet shows its planned hours, with no spent time
     const build = screen.getByText('Build').closest('tr')!;
     const cells = within(build).getAllByRole('cell');
-    expect(cells.at(-2)!.textContent).toBe('0.0');
-    expect(cells.at(-1)!.textContent).toBe('10.0');
+    expect(cells.at(-2)!.textContent).toBe('0.0d');
+    expect(cells.at(-1)!.textContent).toBe('1.3d');
     // Planned work isn't entries, so planned hours don't link to Reports
     expect(within(cells.at(-1)!).queryByRole('link')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'By Team' }));
-    expect(footerCells().at(-1)).toBe('18.0');
+    fireEvent.click(screen.getByRole('button', { name: 'By Person' }));
+    expect(footerCells().at(-1)).toBe('2.3d');
     fireEvent.click(screen.getByRole('button', { name: 'By Month' }));
-    expect(footerCells().at(-1)).toBe('18.0');
+    expect(footerCells().at(-1)).toBe('2.3d');
     expect(screen.getByText('November 2026')).toBeInTheDocument();
   });
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { reachesDailyLimit } from '@/utils/dailyTimeLimit';
 import {
   useEffect,
   useId,
@@ -24,6 +25,11 @@ import type { BillableTarget } from '@/utils';
 import { SeverityIcon } from '@/components/review';
 import { BillableTargetBadge } from '@/components/targets';
 import { TimeEntryDetailsPopover, describeEntry } from './TimeEntryDetails';
+
+/** Time on a submitted or approved line can't be changed, even on an editable timesheet. */
+function isLockedEntry(entry: TimeEntry): boolean {
+  return entry.lineStatus === 'Submitted' || entry.lineStatus === 'Approved';
+}
 
 const DRAG_MIME_TYPE = 'application/x-timmie-entry-id';
 
@@ -238,6 +244,7 @@ interface TimeEntryCellProps {
   /** Poppie's review notes by timesheet line number, to flag the entries they refer to */
   reviewNotesByLine?: Map<number, BCTimesheetReviewLine[]>;
   /** The person's billable target; the day's billable % is coloured against it when set */
+  capacity?: number;
   billableTarget?: BillableTarget | null;
 }
 
@@ -252,6 +259,7 @@ export function TimeEntryCell({
   readOnly = false,
   reviewNotesByLine,
   billableTarget,
+  capacity,
 }: TimeEntryCellProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -309,8 +317,8 @@ export function TimeEntryCell({
             key={entry.id}
             entry={entry}
             projects={projects}
-            readOnly={readOnly}
-            draggable={!readOnly && !!onMoveEntry}
+            readOnly={readOnly || isLockedEntry(entry)}
+            draggable={!readOnly && !isLockedEntry(entry) && !!onMoveEntry}
             reviewNotes={
               entry.bcTimeSheetLineNo !== undefined
                 ? reviewNotesByLine?.get(entry.bcTimeSheetLineNo)
@@ -342,6 +350,11 @@ export function TimeEntryCell({
         <div className="mt-auto pt-2">
           <div className="border-dark-700 border-t pt-2">
             <p className="text-dark-300 text-right text-xs font-medium">{formatTime(totalHours)}</p>
+            {capacity !== undefined && totalHours > capacity && !reachesDailyLimit(totalHours) && (
+              <p className="text-right text-xs text-amber-400">
+                Over {formatTime(capacity)} capacity
+              </p>
+            )}
             {billable.totalHours > 0 && billableTarget && (
               <div className="mt-1 flex justify-end">
                 <BillableTargetBadge
