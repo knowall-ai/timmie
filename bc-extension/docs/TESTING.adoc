@@ -242,3 +242,12 @@ curl -H "Authorization: Bearer {token}" \
 * [ ] One open timesheet review request per time sheet; only its owner, approver, a Thyme admin or the agent can create or see one; only the AI agent can change one
 * [ ] applyChanges applies all of a finding's changes or none; stale cells and cells with several or non-Budget lines are refused
 * [ ] applyChanges stamps appliedAt / appliedBy and is refused without permission to write Job Planning Lines
+
+== Planning line overlap regression
+
+In a demo sandbox, use the same project, task, date, type and resource for every POST.
+
+. Create a Both Budget and Billable line and repeat with a new quantity. Check only one row exists with the new quantity.
+. POST Budget and then Billable. Both requests must fail and leave the combined quantity unchanged.
+. On a fresh date create Budget and Billable separately. Check both succeed and repeating Budget updates only Budget.
+. POST Both Budget and Billable for that date. Check it fails and leaves the two quantities unchanged.

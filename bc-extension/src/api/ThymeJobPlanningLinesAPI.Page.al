@@ -7,7 +7,7 @@
 /// Endpoint: /api/knowall/thyme/v1.0/companies({companyId})/jobPlanningLines
 ///
 /// POST to create/update planning lines (upsert behavior):
-/// - If a line exists for the same jobNo + jobTaskNo + planningDate + number, quantity is updated
+/// - If a line exists for the same jobNo + jobTaskNo + planningDate + type + lineType + number, quantity is updated
 /// - Otherwise a new line is created
 /// Required fields: jobNo, jobTaskNo, planningDate, number, quantity
 /// Optional: type (defaults to Resource), lineType (defaults to Budget)
@@ -187,7 +187,7 @@ page 50107 "Thyme Job Planning Lines API"
         NextLineNo: Integer;
     begin
         LockProject();
-        // Upsert logic: Check if a line already exists for the same job/task/date/resource/type
+        // Upsert logic: Check if a line already exists for the same job/task/date/type/line type/resource
         // Lock the table to prevent race conditions with concurrent inserts
         ExistingLine.LockTable();
         ExistingLine.SetRange("Job No.", Rec."Job No.");
@@ -195,6 +195,17 @@ page 50107 "Thyme Job Planning Lines API"
         ExistingLine.SetRange("Planning Date", Rec."Planning Date");
         ExistingLine.SetRange(Type, Rec.Type);
         ExistingLine.SetRange("No.", Rec."No.");
+
+        // A combined line covers both amounts. Changing it through a single-purpose
+        // POST would also change the other amount. Reject overlap in either direction.
+        if Rec."Line Type" = Rec."Line Type"::"Both Budget and Billable" then
+            ExistingLine.SetFilter("Line Type", '%1|%2', Rec."Line Type"::Budget, Rec."Line Type"::Billable)
+        else
+            ExistingLine.SetRange("Line Type", Rec."Line Type"::"Both Budget and Billable");
+        if not ExistingLine.IsEmpty() then
+            Error('Overlapping planning line types. Edit the existing planning line instead.');
+
+        ExistingLine.SetRange("Line Type", Rec."Line Type");
 
         if ExistingLine.FindFirst() then begin
             // Update existing line instead of creating duplicate
