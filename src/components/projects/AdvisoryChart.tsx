@@ -1,5 +1,6 @@
 'use client';
 
+import { ContractSecurity, useChartControls, validReport, type Report } from './ContractSecurity';
 import { useEffect, useState } from 'react';
 import {
   ExclamationTriangleIcon,
@@ -32,12 +33,20 @@ const label = (month: string) =>
 
 export function AdvisoryChart({ projectId, portal }: { projectId: string; portal: string }) {
   return (
-    <PortalReport key={JSON.stringify([portal, projectId])} portal={portal} projectId={projectId} />
+    <PortalReport
+      key={JSON.stringify([portal, projectId, bcClient.companyId, bcClient.environment])}
+      portal={portal}
+      projectId={projectId}
+    />
   );
 }
-
 function PortalReport({ projectId, portal }: { projectId: string; portal: string }) {
+  const [basis, setBasis] = useState<Report['basis']>('published');
+  const controls = useChartControls();
+  const [report, setReport] = useState<Report>();
   const [months, setMonths] = useState<Month[] | null>();
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [active, setActive] = useState<number | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -49,19 +58,39 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
         company: bcClient.companyId,
         environment: bcClient.environment,
       }).toString();
-      const response = await fetch(url, {
-        credentials: 'include',
-        cache: 'no-store',
-        signal: controller.signal,
-        redirect: 'error',
-        referrerPolicy: 'no-referrer',
-      });
+      url.searchParams.set('basis', basis);
+      const get = () =>
+        fetch(url, {
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+          redirect: 'error',
+          referrerPolicy: 'no-referrer',
+        });
+      let response = await get();
+      if (response.status === 400 && !controller.signal.aborted) {
+        url.searchParams.delete('basis');
+        response = await get();
+      }
+      if (response.status === 403 && !controller.signal.aborted) {
+        setReport(undefined);
+        setDenied(true);
+        return;
+      }
       if (!response.ok) throw new Error('Report unavailable');
-      const data: Month[] = await response.json();
+      const data = await response.json();
+      if (validReport(data) && data.basis === basis) {
+        if (!controller.signal.aborted) {
+          setReport(data);
+          setHasLoaded(true);
+        }
+        return;
+      }
+      const legacy: Month[] = data;
       if (
         !Array.isArray(data) ||
         data.length !== 6 ||
-        !data.every(
+        !legacy.every(
           (d) =>
             /^\d{4}-(0[1-9]|1[0-2])$/.test(d.month) &&
             (d.advisories === null ||
@@ -72,19 +101,56 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
         )
       )
         throw new Error('Invalid report');
-      if (!controller.signal.aborted) setMonths(data);
+      if (!controller.signal.aborted) {
+        setReport(undefined);
+        setMonths(data);
+      }
     }
     load().catch(() => {
-      if (!controller.signal.aborted) setMonths(null);
+      if (!controller.signal.aborted) {
+        setReport(undefined);
+        setMonths(null);
+      }
     });
     return () => controller.abort();
-  }, [projectId, portal]);
+  }, [projectId, portal, basis]);
+  if (report)
+    return (
+      <ContractSecurity
+        report={report}
+        portal={trustedPortal(portal)!}
+        controls={controls}
+        basis={basis}
+        onBasis={setBasis}
+      />
+    );
+  const recover = (denied ? hasLoaded : months === null) && (
+    <button
+      type="button"
+      className="ml-2 underline"
+      onClick={() => {
+        setDenied(false);
+        setMonths(undefined);
+        setBasis(basis === 'published' ? 'matched' : 'published');
+      }}
+    >
+      {basis === 'published' ? 'Show first project match' : 'Show advisory publication'}
+    </button>
+  );
+  if (denied)
+    return (
+      <p role="status" className="mt-3 text-sm text-amber-300">
+        CVE history unavailable. Ask your administrator to check Purple Team reporting access for
+        this project.{recover}
+      </p>
+    );
   if (!months)
     return (
       <p role="status" className="mt-3 text-sm text-gray-400">
         {months === undefined
           ? 'Loading CVE history…'
           : 'CVE history unavailable. Check your Purple Team sign-in and project reporting access.'}
+        {recover}
       </p>
     );
   const step = Math.max(
@@ -193,8 +259,8 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
       </div>
       <div className="mt-2 ml-10 flex text-center text-xs text-gray-400">
         {months.map((g) => (
-          <span key={g.month} className="min-w-0 flex-1">
-            {label(g.month)}
+          <span key={g.month} className="min-w-0 flex-1 max-sm:whitespace-pre-line">
+            {label(g.month).replace(' ', '\n')}
           </span>
         ))}
       </div>

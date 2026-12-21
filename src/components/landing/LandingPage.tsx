@@ -320,8 +320,9 @@ export function LandingPage() {
                 Track security issues by project
               </h3>
               <p className="text-dark-300 mt-4">
-                See six months of security advisories for a project’s linked repositories. In
-                Timmie, select a month to see each vulnerability’s CVE number and severity.
+                See the vulnerabilities (CVEs) Purple Team matched to a project’s repositories.
+                Compare monthly trends by severity, repository or status, then follow a case link to
+                Purple Team.
               </p>
               <p className="text-dark-300 mt-3">
                 Set a policy for each project. Purple Team can monitor, investigate or propose fixes
@@ -347,8 +348,9 @@ export function LandingPage() {
                     <strong>Test connection</strong>, then <strong>Connect</strong>.
                   </li>
                   <li>
-                    Open <strong>Linked sources</strong> on a project to choose its policy. Viewing
-                    CVE history requires project reporting access in Purple Team.
+                    On the project’s <strong>Purple Team</strong> card, choose a policy under{' '}
+                    <strong>Project activity</strong>. Viewing CVE history requires project
+                    reporting access in Purple Team.
                   </li>
                 </ol>
               </details>
@@ -359,9 +361,9 @@ export function LandingPage() {
             >
               <Image
                 src="/screenshots/purple-team.png"
-                alt="Contoso project with the Investigate policy and a six-month chart of new CVEs by severity"
-                width={1024}
-                height={693}
+                alt="Purple Team project card showing automatic fixes for high and critical issues, monthly CVEs by severity and linked cases"
+                width={1200}
+                height={1040}
                 sizes="(min-width: 1024px) 550px, 100vw"
                 className="w-full rounded-lg"
               />

@@ -4,6 +4,8 @@ import { useEffect } from 'react';
 import { useProjectDetailsStore } from '@/hooks/useProjectDetailsStore';
 import { ProjectHeader } from './ProjectHeader';
 import { ProjectKPICards } from './ProjectKPICards';
+import { PurpleTeamPolicy } from './PurpleTeamPolicy';
+import { useCompanyStore } from '@/hooks/useCompanyStore';
 import { ProjectCharts } from './ProjectCharts';
 import { ProjectTasksTable } from './ProjectTasksTable';
 import { ProjectSourceLinksCard } from './ProjectSourceLinksCard';
@@ -14,6 +16,7 @@ interface ProjectDetailsProps {
 }
 
 export function ProjectDetails({ params }: ProjectDetailsProps) {
+  const { selectedCompany } = useCompanyStore();
   const { projectNumber } = params;
   const { project, isLoading, error, errorTitle, fetchProjectDetails } = useProjectDetailsStore();
 
@@ -53,6 +56,10 @@ export function ProjectDetails({ params }: ProjectDetailsProps) {
       <ProjectHeader />
       <ProjectKPICards />
       <ProjectCharts />
+      <PurpleTeamPolicy
+        key={JSON.stringify([selectedCompany?.environment, selectedCompany?.id, project.id])}
+        projectId={project.id}
+      />
       <ProjectTasksTable />
       <ProjectSourceLinksCard />
     </div>
