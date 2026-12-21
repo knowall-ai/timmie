@@ -148,8 +148,10 @@ describe('Chart time range', () => {
     useProjectDetailsStore.setState({ hiddenKpis: [...DEFAULT_HIDDEN_KPIS] });
   });
 
-  it('defaults to 6M and scrolls further at 1Y', () => {
+  it('opens Spend on All and scrolls further at 1Y', () => {
     setup([...DEFAULT_HIDDEN_KPIS]);
+    expect(pressed()).toBe('All');
+    fireEvent.click(screen.getByRole('button', { name: '6 months' }));
     expect(pressed()).toBe('6M');
     expect(screen.getByRole('button', { name: 'Previous week' })).toBeTruthy();
 
@@ -209,11 +211,16 @@ describe('Chart time range', () => {
     );
   });
 
-  it('keeps the range when switching chart views', () => {
+  it('defaults to All when returning to Spend and keeps the range on unit changes', () => {
     setup([...DEFAULT_HIDDEN_KPIS]);
     fireEvent.click(screen.getByRole('button', { name: '3 months' }));
     fireEvent.click(screen.getByRole('button', { name: 'Days per Week' }));
     expect(pressed()).toBe('3M');
+    fireEvent.click(screen.getByRole('button', { name: 'Spend vs Budget' }));
+    expect(pressed()).toBe('All');
+    fireEvent.click(screen.getByRole('button', { name: '6 months' }));
+    chooseUnit('£');
+    expect(pressed()).toBe('6M');
   });
 });
 

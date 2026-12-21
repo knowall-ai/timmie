@@ -148,8 +148,7 @@ export function ProjectCharts() {
     }
     return furthest;
   }, [weeklyData, projectEndDate]);
-  // X-axis range (3M / 6M / 1Y / All), shared by both chart views so it stays put when
-  // switching view or unit
+  // Spend opens on the whole project. Switching units keeps the selected window.
   const [range, setRange] = useState<ChartRange>(DEFAULT_CHART_RANGE);
   // The window that fits the whole project (null when it has no dates and no data)
   const wholeProjectWindow = useMemo(() => {
@@ -271,7 +270,13 @@ export function ProjectCharts() {
           </button>
           {!isInternal && (
             <button
-              onClick={() => setChartView('progress')}
+              onClick={() => {
+                if (chartView !== 'progress') {
+                  setRange('all');
+                  setOffsetWeeks(0);
+                  setChartView('progress');
+                }
+              }}
               className={cn(
                 'rounded-lg px-4 py-2 text-sm font-medium transition-colors',
                 chartView === 'progress'
