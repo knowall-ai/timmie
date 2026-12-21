@@ -1,6 +1,6 @@
 'use client';
 
-import { ContractSecurity, validReport, type Report } from './ContractSecurity';
+import { ContractSecurity, useChartControls, validReport, type Report } from './ContractSecurity';
 import { useEffect, useState } from 'react';
 import {
   ExclamationTriangleIcon,
@@ -32,29 +32,17 @@ const label = (month: string) =>
   });
 
 export function AdvisoryChart({ projectId, portal }: { projectId: string; portal: string }) {
-  const [basis, setBasis] = useState<Report['basis']>('matched');
   return (
     <PortalReport
-      basis={basis}
-      onBasis={setBasis}
-      key={JSON.stringify([portal, projectId, basis])}
+      key={JSON.stringify([portal, projectId, bcClient.companyId, bcClient.environment])}
       portal={portal}
       projectId={projectId}
     />
   );
 }
-
-function PortalReport({
-  projectId,
-  portal,
-  basis,
-  onBasis,
-}: {
-  projectId: string;
-  portal: string;
-  basis: Report['basis'];
-  onBasis: (b: Report['basis']) => void;
-}) {
+function PortalReport({ projectId, portal }: { projectId: string; portal: string }) {
+  const [basis, setBasis] = useState<Report['basis']>('matched');
+  const controls = useChartControls();
   const [report, setReport] = useState<Report>();
   const [months, setMonths] = useState<Month[] | null>();
   const [denied, setDenied] = useState(false);
@@ -84,6 +72,7 @@ function PortalReport({
         response = await get();
       }
       if (response.status === 403 && !controller.signal.aborted) {
+        setReport(undefined);
         setDenied(true);
         return;
       }
@@ -95,6 +84,7 @@ function PortalReport({
       }
       const legacy: Month[] = data;
       if (
+        basis !== 'matched' ||
         !Array.isArray(data) ||
         data.length !== 6 ||
         !legacy.every(
@@ -108,20 +98,47 @@ function PortalReport({
         )
       )
         throw new Error('Invalid report');
-      if (!controller.signal.aborted) setMonths(data);
+      if (!controller.signal.aborted) {
+        setReport(undefined);
+        setMonths(data);
+      }
     }
     load().catch(() => {
-      if (!controller.signal.aborted) setMonths(null);
+      if (!controller.signal.aborted) {
+        setReport(undefined);
+        setMonths(null);
+      }
     });
     return () => controller.abort();
   }, [projectId, portal, basis]);
   if (report)
-    return <ContractSecurity report={report} portal={trustedPortal(portal)!} onBasis={onBasis} />;
+    return (
+      <ContractSecurity
+        report={report}
+        portal={trustedPortal(portal)!}
+        controls={controls}
+        basis={basis}
+        onBasis={setBasis}
+      />
+    );
+  const recover = basis === 'published' && (denied || months === null) && (
+    <button
+      type="button"
+      className="ml-2 underline"
+      onClick={() => {
+        setDenied(false);
+        setMonths(undefined);
+        setBasis('matched');
+      }}
+    >
+      Return to first project match
+    </button>
+  );
   if (denied)
     return (
       <p role="status" className="mt-3 text-sm text-amber-300">
         CVE history unavailable. Ask your administrator to check Purple Team reporting access for
-        this project.
+        this project.{recover}
       </p>
     );
   if (!months)
@@ -130,6 +147,7 @@ function PortalReport({
         {months === undefined
           ? 'Loading CVE history…'
           : 'CVE history unavailable. Check your Purple Team sign-in and project reporting access.'}
+        {recover}
       </p>
     );
   const step = Math.max(

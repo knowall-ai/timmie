@@ -38,6 +38,7 @@ export type Report = {
   months: { month: string; complete: boolean; future: boolean; entries: Entry[] }[];
   priority: Entry[];
   missingDates: number;
+  outsideRange?: number;
   summary: { text: string; at: string };
   forecast: null | { offset: number; pooled: boolean; points: Record<Model, number | null>[] };
 };
@@ -74,6 +75,8 @@ export function validReport(data: unknown): data is Report {
     typeof r.summary.text === 'string' &&
     Number.isFinite(Date.parse(r.summary.at)) &&
     Number.isInteger(r.missingDates) &&
+    r.missingDates >= 0 &&
+    (r.outsideRange === undefined || (Number.isInteger(r.outsideRange) && r.outsideRange >= 0)) &&
     (r.forecast === null ||
       (Number.isInteger(r.forecast.offset) &&
         r.forecast.offset >= 0 &&
@@ -111,18 +114,34 @@ const monthName = (month: string, format: 'long' | 'short' | 'narrow') =>
     ...(format === 'long' ? { year: 'numeric' } : {}),
   });
 
+export function useChartControls() {
+  const [group, setGroup] = useState<Group>('Severity');
+  const [hidden, setHidden] = useState<Model[]>(['linear', 'exponential']);
+  return { group, setGroup, hidden, setHidden };
+}
+
 export function ContractSecurity({
+  controls,
+  basis,
   report: r,
   portal,
   onBasis,
 }: {
+  controls: ReturnType<typeof useChartControls>;
+  basis: Report['basis'];
   report: Report;
   portal: string;
   onBasis: (value: Report['basis']) => void;
 }) {
-  const [group, setGroup] = useState<Group>('Severity');
-  const [hover, setHover] = useState<number | null>(null);
-  const [hidden, setHidden] = useState<Model[]>(['linear', 'exponential']);
+  const { group, setGroup, hidden, setHidden } = controls;
+  const [preview, setPreview] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
+  function close() {
+    setPreview(null);
+    setPinned(null);
+  }
+  const selected = pinned ?? preview;
+  const hover = selected !== null && r.months[selected] ? selected : null;
   const { months, forecast } = r;
   const series =
     group === 'Severity'
@@ -182,7 +201,7 @@ export function ContractSecurity({
         <div
           role="group"
           aria-label="Stack columns"
-          className="flex flex-wrap gap-1 rounded-lg bg-slate-950/40 p-1 text-xs"
+          className="flex flex-wrap gap-1 rounded-lg bg-slate-950/40 p-1 text-xs print:hidden"
         >
           {groups.map((k) => (
             <button
@@ -202,24 +221,37 @@ export function ContractSecurity({
       </div>
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="min-w-0">
-          <label className="text-xs text-slate-400">
+          <label className="text-xs text-slate-400 print:hidden">
             Group dates by{' '}
             <select
               className="rounded bg-slate-800 p-1 text-slate-200"
-              value={r.basis}
-              onChange={(e) => onBasis(e.target.value as Report['basis'])}
+              value={basis}
+              onChange={(e) => {
+                close();
+                onBasis(e.target.value as Report['basis']);
+              }}
             >
               <option value="matched">First project match</option>
               <option value="published">Advisory publication</option>
             </select>
           </label>
+          {basis !== r.basis && (
+            <p role="status" className="text-xs">
+              Updating dates… Previous chart shown.
+            </p>
+          )}
+          {r.basis === 'published' && !!r.outsideRange && (
+            <p className="text-xs text-slate-400">
+              {r.outsideRange} published outside the displayed period.
+            </p>
+          )}
           {r.missingDates > 0 && (
             <p className="text-xs text-amber-300">
-              {r.missingDates} omitted without a confirmed publication date.
+              {r.missingDates} omitted without a confirmed publication date. Forecast unavailable.
             </p>
           )}
           <div className="pt-6 pb-2">
-            <div ref={plot} className={`relative mr-1 ml-7 h-52 ${compact ? 'mb-6' : 'mb-10'}`}>
+            <div ref={plot} className="relative mr-1 mb-10 ml-7 h-52">
               {[0, 1, 2, 3, 4].map((v) => (
                 <div
                   key={v}
@@ -241,16 +273,20 @@ export function ContractSecurity({
                       aria-label={monthName(m.month, 'long') + ' · ' + desc(i)}
                       className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end hover:bg-white/5 focus-visible:outline-purple-300"
                       onPointerEnter={(event) => {
-                        if (event.pointerType === 'mouse') setHover(i);
+                        if (event.pointerType === 'mouse') setPreview(i);
                       }}
                       onPointerLeave={(event) => {
-                        if (event.pointerType === 'mouse') setHover(null);
+                        if (event.pointerType === 'mouse') setPreview(null);
                       }}
-                      onFocus={() => setHover(i)}
-                      onBlur={() => setHover(null)}
-                      onClick={() => setHover(i)}
+                      onFocus={() => setPreview(i)}
+                      onBlur={() => setPreview(null)}
+                      aria-expanded={pinned === i}
+                      onClick={() => {
+                        setPreview(null);
+                        setPinned((p) => (p === i ? null : i));
+                      }}
                       onKeyDown={(e) => {
-                        if (e.key === 'Escape') setHover(null);
+                        if (e.key === 'Escape') close();
                       }}
                     >
                       {(!compact || !value) && column >= String(value ?? '—').length * 7 + 2 && (
@@ -277,16 +313,20 @@ export function ContractSecurity({
                           ) : null;
                         })}
                       </span>
-                      {i % stride === 0 && (
+                      {(stride === 1 ||
+                        (m.month.endsWith('-01') &&
+                          Number(m.month.slice(0, 4)) % Math.ceil(stride / 12) === 0)) && (
                         <span
                           aria-hidden="true"
                           className="absolute top-full mt-2 text-xs text-slate-400"
                         >
                           {monthName(m.month, compact ? 'narrow' : 'short')}
-                          {!compact && (
+                          {(!compact ||
+                            (m.month.endsWith('-01') &&
+                              months[0].month.slice(0, 4) !== months[n - 1].month.slice(0, 4))) && (
                             <>
                               <br />
-                              {m.month.slice(0, 4)}
+                              {compact ? '’' + m.month.slice(2, 4) : m.month.slice(0, 4)}
                             </>
                           )}
                         </span>
@@ -326,25 +366,39 @@ export function ContractSecurity({
                   )}
                 </svg>
               )}
-              {hover !== null && (
+            </div>
+            {hover !== null && (
+              <div
+                key={months[hover].month}
+                role={pinned === null ? 'tooltip' : 'region'}
+                aria-label="Month details"
+                className="mt-2 rounded-xl bg-slate-950 p-3 text-xs break-words print:hidden"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') close();
+                }}
+              >
+                {pinned !== null && (
+                  <button type="button" className="float-right ml-2 underline" onClick={close}>
+                    Close
+                  </button>
+                )}
+                <strong>
+                  {monthName(months[hover].month, 'long')} · {desc(hover)}
+                </strong>
+                {months[hover].future &&
+                  names.slice(1).map(
+                    (key) =>
+                      !hidden.includes(key) &&
+                      point(hover)?.[key] != null && (
+                        <div key={key} style={{ color: models[key] }}>
+                          {label(key)} · {point(hover)?.[key]}
+                        </div>
+                      )
+                  )}
                 <div
-                  role="tooltip"
-                  className="pointer-events-none absolute top-0 z-10 max-h-52 w-60 max-w-full overflow-auto rounded-xl bg-slate-950 p-3 text-xs shadow-xl"
-                  style={hover < n / 2 ? { right: 0 } : { left: 0 }}
+                  className="max-h-52 overflow-y-auto overscroll-contain"
+                  tabIndex={pinned !== null ? 0 : undefined}
                 >
-                  <strong>
-                    {monthName(months[hover].month, 'long')} · {desc(hover)}
-                  </strong>
-                  {months[hover].future &&
-                    names.slice(1).map(
-                      (key) =>
-                        !hidden.includes(key) &&
-                        point(hover)?.[key] != null && (
-                          <div key={key} style={{ color: models[key] }}>
-                            {label(key)} · {point(hover)?.[key]}
-                          </div>
-                        )
-                    )}
                   {months[hover].entries.map((a) => (
                     <div key={a.id} className="mt-1">
                       <span style={{ color: tones[a.severity] }}>◆ {label(a.severity)}</span> {a.id}{' '}
@@ -352,9 +406,9 @@ export function ContractSecurity({
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
-          </div>
+              </div>
+            )}{' '}
+          </div>{' '}
           <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
             {series.map((k, i) => (
               <span key={k} className="break-all">

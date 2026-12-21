@@ -105,15 +105,15 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className="rounded-md border border-slate-600 px-3 py-1.5 text-sm text-white hover:bg-slate-700"
+          className="rounded-md border border-slate-600 px-3 py-1.5 text-sm text-white hover:bg-slate-700 print:hidden"
         >
           {expanded ? 'Settings' : policies[value] + ' · Settings'}
         </button>
       </div>
       {expanded && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-5 rounded-xl bg-purple-400/[.07] p-4 ring-1 ring-purple-300/15">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-5 rounded-xl bg-purple-400/[.07] p-4 ring-1 ring-purple-300/15 print:hidden">
           <div className="@container min-w-0 flex-1 basis-96">
-            <div className="relative flex items-center gap-2 text-sm font-medium text-white">
+            <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-white">
               Project activity
               <button
                 type="button"
@@ -132,7 +132,7 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
                 id={descriptionId}
                 className={
                   (help ? 'block ' : 'hidden peer-hover:block ') +
-                  'absolute top-7 left-0 z-20 w-72 max-w-full rounded-lg bg-slate-950 p-3 text-xs leading-5 text-white shadow-xl'
+                  'order-last basis-full rounded-lg bg-slate-950 p-3 text-xs leading-5 text-white shadow-xl'
                 }
               >
                 {descriptions[value]}

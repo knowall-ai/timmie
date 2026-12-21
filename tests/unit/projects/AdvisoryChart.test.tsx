@@ -76,6 +76,7 @@ it('shows current cases once, changes grouping and requests publication dates', 
       months: [{ month: '2026-01', complete: true, future: false, entries: [entry] }],
       priority: [entry],
       missingDates: 0,
+      outsideRange: 2,
       summary: { text: 'Demo summary', at: '2026-01-20' },
       forecast: null,
     }),
@@ -87,8 +88,12 @@ it('shows current cases once, changes grouping and requests publication dates', 
   expect(screen.getByText(/demo-web/)).toBeDefined();
   fireEvent.click(screen.getByText('By status'));
   expect(screen.getAllByText(/Awaiting Approval/).length).toBeGreaterThan(1);
-  fireEvent.change(screen.getByLabelText('Group dates by'), { target: { value: 'published' } });
-  await screen.findByText('Demo summary');
+  const select = screen.getByLabelText('Group dates by');
+  select.focus();
+  fireEvent.change(select, { target: { value: 'published' } });
+  await screen.findByText(/outside the displayed/);
+  expect(document.activeElement).toBe(select);
+  expect(screen.getByText('By status').getAttribute('aria-pressed')).toBe('true');
   expect(get.mock.calls[1][0].searchParams.get('basis')).toBe('published');
 });
 
@@ -137,6 +142,58 @@ it('keeps all contract months on a compact axis with exact projections on tap', 
   fireEvent.click(screen.getByRole('button', { name: /Linear/ }));
   fireEvent.click(last);
   fireEvent.mouseLeave(last);
-  expect(screen.getByRole('tooltip').textContent).toContain('December 2026 · Expected 12.3');
-  expect(screen.getByRole('tooltip').textContent).toContain('Linear · 15');
+  expect(screen.getByRole('region', { name: 'Month details' }).textContent).toContain(
+    'December 2026 · Expected 12.3'
+  );
+  expect(screen.getByRole('region', { name: 'Month details' }).textContent).toContain(
+    'Linear · 15'
+  );
+
+  fireEvent.click(last);
+  expect(screen.queryByRole('region', { name: 'Month details' })).toBeNull();
+  fireEvent.click(last);
+  fireEvent.click(screen.getByText('Close'));
+  expect(screen.queryByRole('region', { name: 'Month details' })).toBeNull();
 });
+it.each([403, 503])(
+  'recovers from publication failure %i without keeping stale data',
+  async (status) => {
+    const get = vi.fn(async (url: URL) =>
+      url.searchParams.get('basis') === 'published'
+        ? { ok: false, status }
+        : {
+            ok: true,
+            json: async () => ({
+              version: 2,
+              basis: 'matched',
+              start: null,
+              end: null,
+              months: [
+                { month: '2026-12', complete: true, future: false, entries: [] },
+                { month: '2027-01', complete: false, future: true, entries: [] },
+              ],
+              priority: [],
+              missingDates: 0,
+              summary: { text: 'Demo history', at: '2026-12-31' },
+              forecast: {
+                offset: 0,
+                pooled: true,
+                points: [1, 2].map(() => ({ expected: 2, linear: 2, exponential: 2 })),
+              },
+            }),
+          }
+    );
+    vi.stubGlobal('fetch', get);
+    render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
+    fireEvent.click(await screen.findByText('By repository'));
+    fireEvent.click(screen.getByText(/Linear/));
+    expect(screen.getByRole('button', { name: /January 2027/ }).textContent).toContain('’27');
+    fireEvent.change(screen.getByLabelText('Group dates by'), { target: { value: 'published' } });
+    const back = await screen.findByText(/Return to first project match/);
+    expect(screen.queryByText('Demo history')).toBeNull();
+    fireEvent.click(back);
+    await screen.findByText('Demo history');
+    for (const name of [/Linear/, /By repository/])
+      expect(screen.getByRole('button', { name }).getAttribute('aria-pressed')).toBe('true');
+  }
+);
