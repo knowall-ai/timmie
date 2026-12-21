@@ -33,7 +33,6 @@ const descriptions: Record<Policy, string> = {
 
 export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
   const [expanded, setExpanded] = useState(true);
-  const [preview, setPreview] = useState<number | null>(null);
   const [help, setHelp] = useState(false);
   const descriptionId = useId();
   const [record, setRecord] = useState<Awaited<ReturnType<typeof bcClient.getPurplePolicy>>>();
@@ -94,12 +93,7 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
   const value = record?.purpleTeamPolicy;
   if (!value || !Object.prototype.hasOwnProperty.call(policies, value)) return null;
   const steps = Object.keys(policies) as Policy[];
-  const position = preview ?? steps.indexOf(value);
   const editable = !!(record.canEditPurpleTeamPolicy && record['@odata.etag']);
-  const commit = (i: number) => {
-    setPreview(null);
-    if (steps[i] && steps[i] !== value) void save(steps[i]);
-  };
   return (
     <Card variant="bordered" className="p-4 sm:p-6">
       <div className="flex items-center justify-between gap-3">
@@ -145,91 +139,53 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
               </p>
               {saving && <span role="status">Saving…</span>}
             </div>
-            {editable && (
-              <div className="mt-3 max-w-sm">
-                <input
-                  aria-label="Project activity slider"
-                  aria-valuetext={policies[steps[position]]}
-                  aria-describedby={descriptionId}
-                  type="range"
-                  min={0}
-                  max={2}
-                  step={1}
-                  value={position}
-                  disabled={saving}
-                  className="h-1.5 w-full cursor-grab appearance-none rounded-full bg-slate-600 accent-purple-400 active:cursor-grabbing [&::-moz-range-thumb]:h-6 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded [&::-moz-range-thumb]:bg-purple-300 [&::-webkit-slider-thumb]:h-6 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded [&::-webkit-slider-thumb]:bg-purple-300 [&::-webkit-slider-thumb]:shadow-md"
-                  onChange={(e) => setPreview(+e.target.value)}
-                  onPointerUp={(e) => commit(+e.currentTarget.value)}
-                  onPointerCancel={() => setPreview(null)}
-                  onKeyUp={(e) => {
-                    if (preview !== null) commit(+e.currentTarget.value);
-                  }}
-                  onBlur={() => setPreview(null)}
-                />
-                <div className="mt-2 grid grid-cols-3 text-xs">
-                  {steps.map((p, i) => (
-                    <button
-                      type="button"
-                      key={p}
-                      onClick={() => commit(i)}
-                      disabled={saving}
-                      aria-pressed={position === i}
-                      className={
-                        'first:text-left last:text-right ' +
-                        (position === i ? 'font-semibold text-purple-200' : 'text-slate-300')
-                      }
-                    >
-                      {policies[p]}
-                    </button>
-                  ))}
-                </div>
+            {editable ? (
+              <div
+                role="group"
+                aria-label="Project activity"
+                aria-describedby={descriptionId}
+                className="mt-2 grid max-w-lg grid-cols-[0.6fr_1fr_1.45fr] gap-1 rounded-xl border border-slate-600 bg-slate-900/80 p-1 sm:grid-cols-3"
+              >
+                {steps.map((policy) => (
+                  <button
+                    key={policy}
+                    type="button"
+                    aria-pressed={value === policy}
+                    aria-disabled={saving}
+                    className="min-h-10 rounded-lg border border-transparent px-1 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-200 aria-disabled:cursor-wait aria-pressed:border-purple-400 aria-pressed:bg-purple-400/25 aria-pressed:font-semibold aria-pressed:text-white sm:text-sm"
+                    onClick={() => {
+                      if (value !== policy && !saving) void save(policy);
+                    }}
+                  >
+                    {policies[policy]}
+                  </button>
+                ))}
               </div>
+            ) : (
+              <p className="mt-2 text-sm text-white">{policies[value]}</p>
             )}
           </div>
-          <div className="flex max-w-full flex-wrap gap-4">
-            {editable ? (
-              <label className="grid gap-1 text-xs text-slate-300">
-                <span aria-hidden>Activity</span>
+          {value === 'InvestigateAndFix' && level && Object.hasOwn(levels, level) && (
+            <label className="grid gap-2 text-sm text-slate-300">
+              Minimum severity for automatic fixes
+              {editable ? (
                 <select
-                  aria-label="Purple Team"
-                  aria-describedby={descriptionId}
                   className="rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-white"
-                  value={value}
+                  value={level}
                   disabled={saving}
-                  onChange={(e) => void save(e.target.value as Policy)}
+                  onChange={(e) => void save(value, e.target.value as Level)}
                 >
-                  {steps.map((p) => (
-                    <option key={p} value={p}>
-                      {policies[p]}
+                  {Object.entries(levels).map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l}
                     </option>
                   ))}
                 </select>
-              </label>
-            ) : (
-              <span>{policies[value]}</span>
-            )}
-            {value === 'InvestigateAndFix' && level && Object.hasOwn(levels, level) && (
-              <label className="grid gap-1 text-xs text-slate-300">
-                Minimum severity for automatic fixes
-                {editable ? (
-                  <select
-                    className="rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-white"
-                    value={level}
-                    disabled={saving}
-                    onChange={(e) => void save(value, e.target.value as Level)}
-                  >
-                    {Object.entries(levels).map(([k, l]) => (
-                      <option key={k} value={k}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span>{levels[level]}</span>
-                )}
-              </label>
-            )}
-          </div>
+              ) : (
+                <span>{levels[level]}</span>
+              )}
+            </label>
+          )}
         </div>
       )}
       <AdvisoryChart projectId={projectId} portal={record.purpleTeamUrl ?? ''} />

@@ -22,26 +22,26 @@ describe('Purple Team project setting', () => {
       '@odata.etag': 'v2',
     });
     render(<PurpleTeamPolicy projectId="p1" />);
-    const control = await screen.findByRole('combobox', { name: 'Purple Team' });
-    expect(screen.getAllByRole('option')).toHaveLength(3);
-    fireEvent.change(control, { target: { value: 'Investigate' } });
+    const group = await screen.findByRole('group', { name: 'Project activity' });
+    expect(group.querySelectorAll('button')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Off', pressed: true }));
+    expect(client.savePurplePolicy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Investigate' }));
     expect(client.savePurplePolicy).toHaveBeenCalledWith('p1', 'Investigate', 'v1');
-    await screen.findByRole('option', { selected: true, name: 'Investigate' });
+    await screen.findByRole('button', { pressed: true, name: 'Investigate' });
   });
   it('shows only the value without editing rights', async () => {
     client.getPurplePolicy.mockResolvedValue({ ...project, canEditPurpleTeamPolicy: false });
     render(<PurpleTeamPolicy projectId="p1" />);
     await screen.findByText('Off');
-    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Project activity' })).toBeNull();
   });
   it('does not indicate success after a conflicting edit', async () => {
     client.savePurplePolicy.mockRejectedValue(new Error('412'));
     render(<PurpleTeamPolicy projectId="p1" />);
-    fireEvent.change(await screen.findByRole('combobox'), {
-      target: { value: 'InvestigateAndFix' },
-    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Investigate and fix' }));
     await screen.findByRole('alert');
-    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Project activity' })).toBeNull();
   });
 });
 it('hides the policy and the chart when the integration is off', async () => {
@@ -51,7 +51,7 @@ it('hides the policy and the chart when the integration is off', async () => {
     render(<PurpleTeamPolicy projectId="p2" />);
   });
   expect(screen.queryByText('Purple Team')).toBeNull();
-  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Project activity' })).toBeNull();
 });
 
 it.each([
@@ -61,8 +61,8 @@ it.each([
 ])('explains %s alongside the control', async (policy, text) => {
   client.getPurplePolicy.mockResolvedValue({ ...project, purpleTeamPolicy: policy });
   render(<PurpleTeamPolicy projectId="p1" />);
-  const select = await screen.findByRole('combobox', { name: 'Purple Team' });
-  expect(document.getElementById(select.getAttribute('aria-describedby')!)?.textContent).toContain(
+  const group = await screen.findByRole('group', { name: 'Project activity' });
+  expect(document.getElementById(group.getAttribute('aria-describedby')!)?.textContent).toContain(
     text
   );
 });
@@ -93,18 +93,23 @@ it('keeps automatic thresholds hidden for investigation only', async () => {
     purpleTeamFixSeverity: 'Low',
   });
   render(<PurpleTeamPolicy projectId="p1" />);
-  await screen.findByLabelText('Purple Team');
+  await screen.findByRole('button', { name: 'Investigate', pressed: true });
   expect(screen.queryByLabelText('Minimum severity for automatic fixes')).toBeNull();
 });
-it('saves only the final slider position with the displayed project version', async () => {
-  client.savePurplePolicy.mockResolvedValue({ ...project, purpleTeamPolicy: 'InvestigateAndFix' });
+it('keeps one selection while saving and shows the threshold only in fix mode', async () => {
+  client.savePurplePolicy.mockResolvedValue({
+    ...project,
+    purpleTeamPolicy: 'InvestigateAndFix',
+    purpleTeamFixSeverity: 'High',
+  });
   render(<PurpleTeamPolicy projectId="p1" />);
-  const slider = await screen.findByRole('slider');
-  fireEvent.change(slider, { target: { value: '1' } });
-  fireEvent.change(slider, { target: { value: '2' } });
-  expect(client.savePurplePolicy).not.toHaveBeenCalled();
-  fireEvent.pointerUp(slider);
-  await screen.findByRole('option', { selected: true, name: 'Investigate and fix' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Investigate and fix' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Investigate' }));
+  await screen.findByRole('button', { name: 'Investigate and fix', pressed: true });
+  expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(1);
+  expect(
+    screen.getByRole('combobox', { name: 'Minimum severity for automatic fixes' })
+  ).toBeDefined();
   expect(client.savePurplePolicy).toHaveBeenCalledTimes(1);
   expect(client.savePurplePolicy).toHaveBeenCalledWith('p1', 'InvestigateAndFix', 'v1');
 });
