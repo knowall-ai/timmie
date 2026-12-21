@@ -287,9 +287,11 @@ it('distinguishes unavailable planning data from an empty plan', async () => {
 it.each([
   [99, '99', 'text-white'],
   [99.9, '<100', 'text-white'],
+  [99.9999995, '100', 'text-amber-400'],
   [100, '100', 'text-amber-400'],
   [110, '110', 'text-amber-400'],
   [120, '120', 'text-amber-400'],
+  [120.0000005, '120', 'text-amber-400'],
   [120.1, '>120', 'text-red-400'],
   [121, '121', 'text-red-400'],
 ] as const)('colours a forecast of %s percent', (hours, percent, colour) => {
@@ -302,5 +304,6 @@ it.each([
   });
   render(<ProjectList />);
   const row = within(screen.getByText('Contoso Website').closest('tr')!);
+  if (percent === '100') expect(row.getByText('On estimate')).toBeVisible();
   expect(row.getByText((text) => text.endsWith('(' + percent + '%)'))).toHaveClass(colour);
 });
