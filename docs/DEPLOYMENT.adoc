@@ -171,14 +171,25 @@ These GitHub Actions workflows build and deploy Timmie:
 
 Pushing a tag deploys nothing. The old tag-triggered *Deploy to Production* workflow is retired: `deploy-production.yml` is now a stub that does nothing, and the workflow is disabled in the repository's Actions settings. Older commits still contain its tag trigger, and anyone with write access can create a `v*` tag, so keep the stub at that path and keep the workflow disabled: a disabled workflow doesn't run on any ref.
 
-Before the first release, restrict the `production` environment to the `main` branch
-and move `AZURE_CREDENTIALS` there. Verify the environment secret, remove the repository
-copy and disable `deploy-production.yml` in Actions. Verify the old workflow is disabled
-before allowing tag pushes. Both release checks stop if it is enabled or unreadable.
+The build job has read-only access and no Azure token. It uploads the standalone app
+from the verified commit. The production job downloads that exact artifact by ID,
+rechecks the release and signs into Azure with GitHub OIDC. It runs no package scripts.
+The deployment identity trusts this repository's `production` environment. Its
+`AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are environment variables.
 
-The deploy uses these secrets:
+Coordinate the transition with a maintainer during a release freeze.
 
-* `AZURE_CREDENTIALS`: the deploy service principal, with Contributor on `timmie-knowall` only
+. Allow the `main` branch on the `production` environment. Verify the three variables.
+. Disable `deploy-production.yml` in Actions and verify its state is `disabled_manually`.
+  Both release checks stop if the old workflow is enabled or unreadable.
+. Remove the `v*` tag policy from the environment so only `main` can obtain deployment access.
+. Confirm the separate ruleset protecting `v*` against updates and deletions is active.
+  Keep that ruleset. Allow tag creation by the release workflow only after disabling tag deployments.
+. Merge the replacement workflow. Verify the first release and retire the unused
+  `AZURE_CREDENTIALS` repository secret and its old Azure credential after confirming no other users.
+
+The workflow still uses these repository secrets.
+
 * `AZURE_WEBAPP_NAME`: `timmie-knowall`
 * `NEXT_PUBLIC_AZURE_CLIENT_ID`, `NEXT_PUBLIC_AZURE_TENANT_ID` and `NEXT_PUBLIC_AZURE_REDIRECT_URI`, which are baked in at build time
 

@@ -281,21 +281,97 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  deploy:
-    name: Deploy to production
-    environment: production
+  # Run package scripts without deployment credentials or an OIDC token.
+  build:
+    name: Build the verified release
     needs: [check, tag]
     if: needs.tag.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run tests
+        run: bun run test -- --run
+
+      - name: Format check
+        run: bun run format:check
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Type check
+        run: bun run typecheck
+
+      - name: Build application
+        run: bun run build
+        env:
+          NODE_ENV: production
+          NEXT_PUBLIC_AZURE_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_AZURE_CLIENT_ID }}
+          NEXT_PUBLIC_AZURE_TENANT_ID: ${{ secrets.NEXT_PUBLIC_AZURE_TENANT_ID }}
+          NEXT_PUBLIC_AZURE_REDIRECT_URI: ${{ secrets.NEXT_PUBLIC_AZURE_REDIRECT_URI }}
+          NEXT_PUBLIC_BC_BASE_URL: ${{ secrets.NEXT_PUBLIC_BC_BASE_URL }}
+          NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+
+      - name: Prepare standalone deployment
+        run: |
+          cp -r public .next/standalone/
+          cp -r .next/static .next/standalone/.next/
+          echo "Standalone deployment package prepared"
+
+      - name: Upload release bundle
+        id: package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-${{ needs.check.outputs.sha }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          path: .next/standalone
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy to production
+    environment:
+      name: production
+      url: https://gettimm.ie
+    needs: [check, tag, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
       actions: read
-      deployments: write
+      id-token: write
     concurrency:
       group: deploy-production
       cancel-in-progress: false
 
     steps:
+      - name: Check artifact identity
+        env:
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+        run: |
+          [[ "$ARTIFACT" =~ ^[0-9]+$ ]] || exit 1
+
+      - name: Download artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: bundle
+
       - name: Check the release again
         env:
           GH_TOKEN: ${{ github.token }}
@@ -371,128 +447,23 @@ jobs:
           done <<<"$candidates"
           echo "Deploying $TAG (${SHA})."
 
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ needs.check.outputs.sha }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Run tests
-        run: bun run test -- --run
-
-      - name: Format check
-        run: bun run format:check
-
-      - name: Lint
-        run: bun run lint
-
-      - name: Type check
-        run: bun run typecheck
-
-      - name: Build application
-        run: bun run build
-        env:
-          NODE_ENV: production
-          NEXT_PUBLIC_AZURE_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_AZURE_CLIENT_ID }}
-          NEXT_PUBLIC_AZURE_TENANT_ID: ${{ secrets.NEXT_PUBLIC_AZURE_TENANT_ID }}
-          NEXT_PUBLIC_AZURE_REDIRECT_URI: ${{ secrets.NEXT_PUBLIC_AZURE_REDIRECT_URI }}
-          NEXT_PUBLIC_BC_BASE_URL: ${{ secrets.NEXT_PUBLIC_BC_BASE_URL }}
-          NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
-
-      - name: Prepare standalone deployment
-        run: |
-          cp -r public .next/standalone/
-          cp -r .next/static .next/standalone/.next/
-          echo "Standalone deployment package prepared"
-
-      - name: Create GitHub deployment
-        id: create_deployment
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
-        env:
-          RELEASE_TAG: ${{ needs.tag.outputs.tag }}
-          RELEASE_SHA: ${{ needs.check.outputs.sha }}
-          DEPLOYER: ${{ github.triggering_actor }}
-        with:
-          script: |
-            const tag = process.env.RELEASE_TAG;
-            const url = 'https://gettimm.ie';
-
-            const { data: deployment } = await github.rest.repos.createDeployment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              ref: process.env.RELEASE_SHA,
-              environment: 'production',
-              description: `Deploy ${tag} to production`,
-              auto_merge: false,
-              required_contexts: [],
-              payload: {
-                tag: tag,
-                deployer: process.env.DEPLOYER
-              }
-            });
-
-            core.setOutput('deployment_id', deployment.id);
-            core.setOutput('url', url);
-
-            await github.rest.repos.createDeploymentStatus({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              deployment_id: deployment.id,
-              state: 'in_progress',
-              environment_url: url,
-              description: 'Deployment in progress'
-            });
-
       - name: Login to Azure
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Deploy to Azure App Service
-        id: deploy
         uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
         with:
           app-name: ${{ secrets.AZURE_WEBAPP_NAME }}
-          package: .next/standalone
+          package: bundle
           startup-command: 'node server.js'
 
-      - name: Update deployment status
-        if: always() && steps.create_deployment.outputs.deployment_id != ''
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+      - name: Record the deployed release
         env:
-          RELEASE_TAG: ${{ needs.tag.outputs.tag }}
-          RELEASE_SHA: ${{ needs.check.outputs.sha }}
-          DEPLOYMENT_ID: ${{ steps.create_deployment.outputs.deployment_id }}
-          DEPLOYMENT_URL: ${{ steps.create_deployment.outputs.url }}
-          JOB_STATUS: ${{ job.status }}
-        with:
-          script: |
-            const tag = process.env.RELEASE_TAG;
-            const url = process.env.DEPLOYMENT_URL;
-            const success = process.env.JOB_STATUS === 'success';
-
-            await github.rest.repos.createDeploymentStatus({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              deployment_id: Number(process.env.DEPLOYMENT_ID),
-              state: success ? 'success' : 'failure',
-              environment_url: url,
-              description: success ? `${tag} deployed successfully` : 'Deployment failed'
-            });
-
-            if (success) {
-              core.summary.addHeading('Production Deployment Complete! 🚀', 2);
-              core.summary.addRaw(`\n**Version:** ${tag}\n`);
-              core.summary.addRaw(`**URL:** ${url}\n`);
-              core.summary.addRaw(`**Commit:** \`${process.env.RELEASE_SHA}\`\n`);
-              await core.summary.write();
-
-              console.log(`✅ ${tag} deployed to production: ${url}`);
-            }
+          TAG: ${{ needs.tag.outputs.tag }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          printf 'Deployed %s (%s) to https://gettimm.ie\n' "$TAG" "$SHA" >> "$GITHUB_STEP_SUMMARY"
