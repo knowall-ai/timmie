@@ -72,7 +72,7 @@ Common issues and their solutions. Add new entries as problems are discovered an
 | Verify the endpoint exists in BC API v2.0; some entities use different names (e.g., `projects` not `jobs`)
 
 | Production auth fails with "AADSTS900144: client_id missing"
-| `NEXT_PUBLIC_*` env vars are baked in at build time in Next.js, not runtime. Add them as GitHub secrets and include in the build step of `deploy-production.yml` workflow. Azure App Service settings alone won't work for client-side variables.
+| `NEXT_PUBLIC_*` env vars are baked in at build time in Next.js, not runtime. Add them as GitHub secrets and include in the build step of the deploy job in the `release.yml` workflow. Azure App Service settings alone won't work for client-side variables.
 
 | "No Timesheet Available" message shown
 | A timesheet must be created in BC before users can enter time for a week. Contact your timesheet manager to create timesheets for you. See Issue #61 for manager timesheet creation feature.
