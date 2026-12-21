@@ -1,7 +1,8 @@
 'use client';
 import { useAgentName } from '@/hooks/useAgentSettingsStore';
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useId, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { dailyLimitMessage, reachesDailyLimit, timeLimitError } from '@/utils/dailyTimeLimit';
 import toast from 'react-hot-toast';
 import { TrashIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { Modal, Button, Input, Select } from '@/components/ui';
@@ -11,7 +12,11 @@ import { bcClient } from '@/services/bc/bcClient';
 import type { TimeEntry, SelectOption, Project } from '@/types';
 import { getCustomerKey, uniqueCustomerOptions } from '@/utils/customerKey';
 import { formatDate, formatDateForDisplay, getWeekDays } from '@/utils';
-import { bcErrorText, type SourceLinkCandidate } from '@/utils/projectSourceLinks';
+import {
+  bcErrorText,
+  linkFailureNotice,
+  type SourceLinkCandidate,
+} from '@/utils/projectSourceLinks';
 import { BC_EXTENSION_GITHUB_URL } from '@/utils/bcUrls';
 
 // BC Time Sheet Line Description field has a 100-character limit
@@ -55,7 +60,7 @@ export function TimeEntryModal({
   const { account } = useAuth();
   const userId = account?.localAccountId || '';
 
-  const { addEntry, updateEntry, moveEntryDate, deleteEntry } = useTimeEntriesStore();
+  const { entries, addEntry, updateEntry, moveEntryDate, deleteEntry } = useTimeEntriesStore();
   const { projects, selectedProject, selectedTask, selectProject, selectTask } = useProjectsStore();
   const { requireTimesheetComments } = useSettingsStore();
 
@@ -65,6 +70,20 @@ export function TimeEntryModal({
   const [selectedDate, setSelectedDate] = useState('');
   const [hours, setHours] = useState('');
   const [minutes, setMinutes] = useState('');
+
+  const durationErrorId = useId();
+  const [durationAttempted, setDurationAttempted] = useState(false);
+  const totalHours = (parseInt(hours) || 0) + (parseInt(minutes) || 0) / 60;
+  const durationError = durationAttempted && totalHours <= 0;
+
+  const otherHours = entries.reduce(
+    (sum, item) => (item.date === selectedDate && item.id !== entry?.id ? sum + item.hours : sum),
+    0
+  );
+  const overLimit =
+    totalHours > 0 &&
+    reachesDailyLimit(otherHours + totalHours) &&
+    !(entry && entry.date === selectedDate && totalHours <= entry.hours);
 
   const dateOptions: SelectOption[] = useMemo(
     () =>
@@ -169,6 +188,7 @@ export function TimeEntryModal({
     }
     if (lastResetKeyRef.current === resetKey) return;
     lastResetKeyRef.current = resetKey;
+    setDurationAttempted(false);
 
     if (entry) {
       // Editing existing entry - entry.projectId is a job code (e.g., "PR00030"), not a GUID
@@ -189,12 +209,16 @@ export function TimeEntryModal({
       setNotes(entry.notes || '');
     } else if (prefill) {
       // New entry from a suggestion - match its job/task codes to the loaded projects
-      const project = prefill.projectCode
+      const suggested = prefill.projectCode
         ? projects.find((p) => p.code === prefill.projectCode)
         : undefined;
+      // The project dropdown lists active projects only. Pre-filling an inactive one would
+      // show the first project in the list while saving to the hidden inactive one, which
+      // BC rejects; keep its customer and leave the project for the user to choose
+      const project = suggested?.status === 'active' ? suggested : undefined;
       // No project on the suggestion: leave the customer for the user to pick, rather than
       // defaulting to the first one (which would book the time to an unrelated customer)
-      setCustomerId(project ? findMatchingCustomerOption(project) : '');
+      setCustomerId(suggested ? findMatchingCustomerOption(suggested) : '');
       setProjectId(project?.id || '');
       const task = project?.tasks.find((t) => t.code === prefill.taskCode);
       setTaskId(task?.id || '');
@@ -291,8 +315,11 @@ export function TimeEntryModal({
     e.preventDefault();
     if (!selectedDate || !projectId || !taskId || isSubmitting) return;
 
-    const totalHours = (parseInt(hours) || 0) + (parseInt(minutes) || 0) / 60;
-    if (totalHours <= 0) return;
+    if (overLimit) return;
+    if (totalHours <= 0) {
+      setDurationAttempted(true);
+      return;
+    }
 
     const project = projects.find((p) => p.id === projectId);
     const task = project?.tasks.find((t) => t.id === taskId);
@@ -395,15 +422,22 @@ export function TimeEntryModal({
             });
             toast.success(`${agentName} will map ${link.label} to ${jobNo} from now on`);
           } catch (error) {
-            toast.error(`Entry saved, but the link wasn't: ${bcErrorText(error)}`);
+            const notice = linkFailureNotice(bcErrorText(error), jobNo, link.label);
+            if (notice.kind === 'warning') {
+              toast(notice.text, {
+                icon: <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-amber-400" />,
+              });
+            } else {
+              toast.error(notice.text);
+            }
           }
         }
       }
       toast.success(entry ? 'Time entry updated' : 'Time entry saved');
       onSaved?.(created);
       onClose();
-    } catch {
-      toast.error('Failed to save time entry. Please try again.');
+    } catch (error) {
+      toast.error(timeLimitError(error, 'Failed to save time entry. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -538,6 +572,8 @@ export function TimeEntryModal({
         <div className="grid grid-cols-2 gap-4">
           <Input
             label="Hours"
+            aria-invalid={durationError}
+            aria-describedby={durationError ? durationErrorId : undefined}
             type="number"
             min="0"
             max="24"
@@ -547,6 +583,8 @@ export function TimeEntryModal({
           />
           <Input
             label="Minutes"
+            aria-invalid={durationError}
+            aria-describedby={durationError ? durationErrorId : undefined}
             type="number"
             min="0"
             max="45"
@@ -557,6 +595,18 @@ export function TimeEntryModal({
             disabled={parseInt(hours) >= 24}
           />
         </div>
+
+        {overLimit && (
+          <p role="alert" className="text-sm text-red-400">
+            {dailyLimitMessage(selectedDate)}
+          </p>
+        )}
+        {durationError && (
+          <p id={durationErrorId} role="alert" className="text-sm text-red-400">
+            Enter at least 15 minutes.
+            {entry && ' To remove this entry, use the trash icon below.'}
+          </p>
+        )}
 
         {/* Notes */}
         <div>
@@ -610,7 +660,7 @@ export function TimeEntryModal({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" isLoading={isSubmitting}>
+            <Button type="submit" disabled={overLimit} isLoading={isSubmitting}>
               {entry ? 'Update' : 'Save'}
             </Button>
           </div>

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { Card } from '@/components/ui';
 import { CompanyBillableTargetSettings } from '@/components/targets';
+import { PurpleIntegration } from './PurpleIntegration';
 import { ConnectedAccountsSettings } from './ConnectedAccountsSettings';
 import { LicenceAccessSettings } from './LicenceAccessSettings';
 import { AgentSettings } from './AgentSettings';
@@ -131,7 +132,11 @@ export function SettingsPanel() {
       </Card>
 
       {/* The user's own GitHub username, for the agent (Timmie BC Extension 1.21+) */}
-      <ConnectedAccountsSettings />
+      <section aria-label="Connections" className="space-y-3 [&:has(>h2:only-child)]:hidden">
+        <h2 className="text-lg font-semibold text-white">Connections</h2>
+        <ConnectedAccountsSettings />
+        <PurpleIntegration key={selectedCompany?.id} />
+      </section>
 
       {/* Company Information */}
       <Card variant="bordered" className="p-6">

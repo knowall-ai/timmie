@@ -31,8 +31,22 @@ vi.mock('@/services/bc', () => ({
       { id: 'r2', number: 'RES02', name: 'Sam Contoso', displayName: 'Sam Contoso' },
     ]),
     getProjects: vi.fn(async () => [
-      { id: 'p1', number: 'PR001', displayName: 'Contoso Website', billToCustomerName: 'Contoso' },
-      { id: 'p2', number: 'PR002', displayName: 'Contoso App', billToCustomerName: 'Contoso' },
+      {
+        id: 'p1',
+        number: 'PR001',
+        displayName: 'Contoso Website',
+        sellToCustomerNo: 'C1',
+        sellToCustomerName: 'Contoso',
+        billToCustomerNo: 'C2',
+        billToCustomerName: 'Contoso',
+      },
+      {
+        id: 'p2',
+        number: 'PR002',
+        displayName: 'Contoso App',
+        billToCustomerNo: 'C2',
+        billToCustomerName: 'Contoso',
+      },
     ]),
     getJobTasks: vi.fn(async (jobNo: string) => [
       { jobNo, jobTaskNo: '000', description: 'Phase 1', jobTaskType: 'Heading' },
@@ -72,6 +86,7 @@ describe('PlanPanel scoped to one project', () => {
   it("shows only that project's plan, with no Team/Projects toggle", async () => {
     render(<PlanPanel projectCode="PR001" />);
 
+    expect(screen.queryByRole('combobox', { name: 'Customer' })).not.toBeInTheDocument();
     // Expanded down to the people on it
     expect(await screen.findByText('Alex Contoso')).toBeInTheDocument();
     expect(screen.getByText('Contoso Website')).toBeInTheDocument();
@@ -79,6 +94,38 @@ describe('PlanPanel scoped to one project', () => {
     expect(screen.queryByText('Sam Contoso')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Team$/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Projects$/ })).not.toBeInTheDocument();
+  });
+
+  it('filters both views by customer number and keeps capacity across customers', async () => {
+    render(<PlanPanel />);
+    await screen.findByText('Sam Contoso');
+    const customer = screen.getByRole('combobox', { name: 'Customer' });
+    expect(screen.getByRole('option', { name: 'Contoso (C1)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Contoso (C2)' })).toBeInTheDocument();
+    const requests = vi.mocked(bcClient.getJobPlanningLines).mock.calls.length;
+    fireEvent.change(customer, { target: { value: 'no:C1' } });
+    expect(screen.queryByText('Sam Contoso')).not.toBeInTheDocument();
+    expect(screen.getByText('Alex Contoso')).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Over-allocated: 9[.]5h planned across 2 projects/)
+    ).toBeInTheDocument();
+    const total = screen.getByRole('button', { name: '8h planned in view' });
+    fireEvent.focus(total);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('All weeks8h');
+    expect(screen.getByRole('tooltip')).not.toHaveTextContent('Across every project');
+    fireEvent.blur(total);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(screen.getByText('Contoso Website')).toBeInTheDocument();
+    expect(screen.queryByText('Contoso App')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    expect(screen.getByText('Contoso Website')).toBeInTheDocument();
+    expect(screen.queryByText('Contoso App')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: 'App' } });
+    expect(screen.getByText('No projects match your search')).toBeInTheDocument();
+    fireEvent.change(customer, { target: { value: '' } });
+    expect(screen.getByText('Contoso App')).toBeInTheDocument();
+    expect(vi.mocked(bcClient.getJobPlanningLines).mock.calls.length).toBe(requests);
   });
 
   it("leaves the Plan tab's view mode and week alone", async () => {

@@ -31,6 +31,7 @@ interface PlanEntryModalProps {
   resourceName: string;
   selectedDate: Date;
   onSave: () => void;
+  projectNumbers?: ReadonlySet<string> | null;
   preSelectedProjectCode?: string;
   preSelectedTaskCode?: string;
 }
@@ -42,6 +43,7 @@ export function PlanEntryModal({
   resourceName,
   selectedDate,
   onSave,
+  projectNumbers,
   preSelectedProjectCode,
   preSelectedTaskCode,
 }: PlanEntryModalProps) {
@@ -203,11 +205,13 @@ export function PlanEntryModal({
   // Project options
   const projectOptions: SelectOption[] = useMemo(
     () =>
-      projects.map((p) => ({
-        value: p.id,
-        label: `${p.code} - ${p.name}`,
-      })),
-    [projects]
+      projects
+        .filter((p) => !projectNumbers || projectNumbers.has(p.code))
+        .map((p) => ({
+          value: p.id,
+          label: `${p.code} - ${p.name}`,
+        })),
+    [projects, projectNumbers]
   );
 
   // Task options based on selected project

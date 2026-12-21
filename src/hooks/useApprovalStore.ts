@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { BCTimeSheet, BCTimeSheetLine, ApprovalFilters, BCResource } from '@/types';
 import { bcClient, ExtensionNotInstalledError } from '@/services/bc';
 import { getTimesheetDisplayStatus } from '@/utils';
-import { setIfSameCompany } from './companyScope';
+import { activeCompanyKey, setIfSameCompany } from './companyScope';
 
 interface ApprovalStore {
   // State
@@ -39,6 +39,7 @@ interface ApprovalStore {
   // Approval actions
   approveTimeSheet: (timeSheetId: string, comment?: string) => Promise<boolean>;
   rejectTimeSheet: (timeSheetId: string, comment: string) => Promise<boolean>;
+  reopenTimeSheet: (timeSheetId: string) => Promise<boolean>;
   deleteTimeSheet: (timeSheetId: string, etag: string) => Promise<boolean>;
   approveLines: (lineIds: string[], comment?: string) => Promise<boolean>;
   rejectLines: (lineIds: string[], comment: string) => Promise<boolean>;
@@ -242,6 +243,36 @@ export const useApprovalStore = create<ApprovalStore>((set, get) => ({
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to reject time sheet';
+      commit({ error: message, isProcessing: false, processingId: null });
+      return false;
+    }
+  },
+
+  reopenTimeSheet: async (timeSheetId: string) => {
+    if (get().isProcessing) return false;
+    const timeSheet = get().allApprovals.find((sheet) => sheet.id === timeSheetId);
+    if (timeSheet?.canApprove !== true || getTimesheetDisplayStatus(timeSheet) !== 'Approved') {
+      set({ error: 'Only an approver can reopen an approved timesheet.' });
+      return false;
+    }
+
+    const companyKey = activeCompanyKey();
+    const commit = setIfSameCompany(set);
+    commit({ isProcessing: true, processingId: timeSheetId, error: null });
+    try {
+      await bcClient.reopenTimeSheet(timeSheetId);
+      if (activeCompanyKey() !== companyKey) return false;
+      await get().fetchApprovals();
+      if (activeCompanyKey() !== companyKey) return false;
+      commit({
+        isProcessing: false,
+        processingId: null,
+        selectedTimeSheet: null,
+        selectedLines: [],
+      });
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to reopen timesheet';
       commit({ error: message, isProcessing: false, processingId: null });
       return false;
     }

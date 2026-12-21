@@ -8,7 +8,7 @@ import type {
 } from '@/types';
 import { bcClient, ExtensionNotInstalledError } from '@/services/bc';
 import { activeCompanyKey } from './companyScope';
-import { getProjectCustomerName } from '@/utils/projectCustomer';
+import { getProjectCustomer } from '@/utils/projectCustomer';
 import {
   getTimesheetDisplayStatus,
   buildUOMConversionMap,
@@ -90,6 +90,7 @@ export interface PlanProject {
   id: string;
   number: string;
   name: string;
+  customerNo?: string;
   customerName: string;
   color: string;
   allocations: AllocationBlock[];
@@ -115,6 +116,7 @@ interface CachedProject {
   number: string;
   displayName: string;
   /** The customer the work is for (see getProjectCustomer) */
+  customerNo?: string;
   customerName: string;
   startingDate?: string;
   endingDate?: string;
@@ -343,6 +345,7 @@ function rebuildFromCache(
       id: p.id,
       number: p.number,
       name: p.displayName || p.number,
+      customerNo: p.customerNo,
       customerName: p.customerName,
       color: getProjectColor(i),
       allocations: [],
@@ -459,15 +462,19 @@ export const usePlanStore = create<PlanStore>((set, get) => ({
           bcClient.getProjects(),
         ]);
         resources = fetchedResources;
-        projectsData = fetchedProjects.map((p) => ({
-          id: p.id,
-          number: p.number,
-          displayName: p.displayName || p.number,
-          customerName: getProjectCustomerName(p),
-          startingDate: p.startingDate,
-          endingDate: p.endingDate,
-          canEditPlan: p.canEditPlan,
-        }));
+        projectsData = fetchedProjects.map((p) => {
+          const customer = getProjectCustomer(p);
+          return {
+            id: p.id,
+            number: p.number,
+            displayName: p.displayName || p.number,
+            customerNo: customer.number,
+            customerName: customer.name,
+            startingDate: p.startingDate,
+            endingDate: p.endingDate,
+            canEditPlan: p.canEditPlan,
+          };
+        });
       }
 
       // A project's dialog loads the weeks around the project in this one go

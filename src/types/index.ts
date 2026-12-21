@@ -67,6 +67,9 @@ export interface BCResource {
 
 /** Timmie company-wide settings (single record, Timmie BC Extension `thymeSetup` API) */
 export interface BCTimmieSetup {
+  purpleTeamUrl?: string;
+  purpleTeamEnabled?: boolean;
+  canEditPurpleTeam?: boolean;
   id: string;
   defaultBillableTargetPercent: number; // 0-100, used for anyone without their own target
   '@odata.etag'?: string;
@@ -273,6 +276,9 @@ export interface BCTimeSheet {
   startingDate: string;
   endingDate: string;
   approverUserId?: string;
+  /** The signed-in user approves this timesheet (or is a time sheet admin), so can reopen
+   * and correct it once approved (Timmie BC Extension 1.31+) */
+  canApprove?: boolean;
   // Status FlowFields - individual lines have statuses, these aggregate
   openExists: boolean;
   submittedExists: boolean;
@@ -396,6 +402,8 @@ export interface BCProjectNote {
   /** BC user name of who wrote it, and their full name */
   createdBy: string;
   createdByName: string;
+  /** Written by the signed-in user, who alone can correct it (Timmie BC Extension 1.30+) */
+  isMine?: boolean;
 }
 
 export interface BCProjectSourceLink {
@@ -621,7 +629,9 @@ export interface Project {
   // Analytics data (loaded separately), worked out as on the project page
   totalHours?: number; // Time Spent: all timesheet hours
   timeByStage?: StageHours; // totalHours split by timesheet stage
+  hoursPerDay?: number;
   estimateHours?: number; // Quoted on Billable Resource lines: the budget it's tracked against
+  futurePlannedHours?: number; // From next Monday, undefined when unavailable
   plannedHours?: number; // On Budget Resource lines (the Plan); shown for internal projects
 }
 
