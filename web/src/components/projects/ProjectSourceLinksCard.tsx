@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
+import { PurpleTeamPolicy } from './PurpleTeamPolicy';
 import {
   ArrowTopRightOnSquareIcon,
   AtSymbolIcon,
@@ -413,6 +414,10 @@ export function ProjectSourceLinksCard() {
           {editing === 'new' && editor}
         </div>
       )}
+      <PurpleTeamPolicy
+        key={JSON.stringify([selectedCompany?.id, project.id])}
+        projectId={project.id}
+      />
     </Card>
   );
 }

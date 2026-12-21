@@ -206,3 +206,19 @@ This is an internal tool for KnowAll.ai. For issues or feature requests, please 
 ## License
 
 MIT — see [LICENSE](LICENSE). Copyright (c) 2026 KnowAll AI Ltd.
+
+### Purple Team connection
+
+Use same-site HTTPS hosts for Timmie and Purple Team so the browser can send
+the signed-in Portal session. Set `NEXT_PUBLIC_PURPLE_URL` at build time to
+the approved Portal origin (default `https://purple.knowall.ai`) or a
+comma-separated list of approved origins. Use hostnames without paths or ports.
+Configure the Portal's Timmie origin, policy tenant and read-only BC connection
+first. The company needs the BC extension with the Portal URL field and at
+least one open project.
+
+A Timmie administrator opens **Settings → Connections → Purple Team**, signs
+in to the Portal with Microsoft Entra ID, tests the connection and selects
+**Connect**. Only the origin and enabled flag are saved in Business Central.
+Project reports still require a project reporting role. Disconnecting pauses
+connected work while retaining project policy choices.
