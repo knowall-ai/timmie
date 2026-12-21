@@ -2,6 +2,12 @@
 
 Notable changes to the Thyme BC Extension. Versions match `app.json`.
 
+## 1.27.0.6
+
+### Fixed
+
+- Reject planning line inserts that overlap an existing combined or single-purpose line.
+
 ## 1.27.0.5
 
 ### Fixed

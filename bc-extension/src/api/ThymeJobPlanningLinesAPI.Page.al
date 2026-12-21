@@ -194,8 +194,18 @@ page 50107 "Thyme Job Planning Lines API"
         ExistingLine.SetRange("Job Task No.", Rec."Job Task No.");
         ExistingLine.SetRange("Planning Date", Rec."Planning Date");
         ExistingLine.SetRange(Type, Rec.Type);
-        ExistingLine.SetRange("Line Type", Rec."Line Type");
         ExistingLine.SetRange("No.", Rec."No.");
+
+        // A combined line covers both amounts. Changing it through a single-purpose
+        // POST would also change the other amount. Reject overlap in either direction.
+        if Rec."Line Type" = Rec."Line Type"::"Both Budget and Billable" then
+            ExistingLine.SetFilter("Line Type", '%1|%2', Rec."Line Type"::Budget, Rec."Line Type"::Billable)
+        else
+            ExistingLine.SetRange("Line Type", Rec."Line Type"::"Both Budget and Billable");
+        if not ExistingLine.IsEmpty() then
+            Error('Overlapping planning line types. Edit the existing planning line instead.');
+
+        ExistingLine.SetRange("Line Type", Rec."Line Type");
 
         if ExistingLine.FindFirst() then begin
             // Update existing line instead of creating duplicate
