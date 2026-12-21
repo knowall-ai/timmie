@@ -550,7 +550,10 @@ export class DemoBcServer {
 
   private update(table: TableName, row: Row, body: Row): Row {
     // Keys and the ETag can't be changed
-    const changes = Object.entries(body).filter(([field]) => !READ_ONLY_FIELDS.has(field));
+    const changes = Object.entries(body).filter(
+      ([field]) =>
+        !READ_ONLY_FIELDS.has(field) || (table === 'jobPlanningLines' && field === 'number')
+    );
     Object.assign(row, Object.fromEntries(changes));
     if (table === 'jobPlanningLines') this.pricePlanningLine(row);
     this.touch(row);

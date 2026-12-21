@@ -365,6 +365,18 @@ describe('DemoBcServer', () => {
     const fresh = await tomorrow.get<{ value: { note: string }[] }>('/dayNotes');
     expect(fresh.value.map((n) => n.note)).not.toContain('Kept');
   });
+  it('allows a planning resource change while protecting record keys', async () => {
+    const { server, send } = serverAt();
+    const line = server.snapshot.tables.jobPlanningLines[0];
+    const id = line.id;
+    const other = server.snapshot.tables.resources.find((r) => r.number !== line.number)!;
+    const response = await send('/jobPlanningLines(' + id + ')', 'PATCH', {
+      id: 'changed',
+      number: other.number,
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id, number: other.number });
+  });
 });
 
 function countOf(body: unknown): number {

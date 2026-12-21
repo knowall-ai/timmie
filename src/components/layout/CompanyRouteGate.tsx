@@ -25,7 +25,7 @@ import {
 } from '@/utils/companyPath';
 import { Layout } from './Layout';
 import { SignInExpired } from './SignInExpired';
-import { isDemoCompany, startDemo } from '@/services/demo/demoMode';
+import { DEMO_ENVIRONMENT, isDemoCompany, startDemo } from '@/services/demo/demoMode';
 import { useCanStartDemo, useIsDemoMode } from '@/services/demo/useIsDemoMode';
 
 interface CompanyRouteGateProps {
@@ -53,7 +53,7 @@ export function CompanyRouteGate({ environment, companyId, children }: CompanyRo
   // Set if the flag still can't be written when the demo starts (canStartDemo probes
   // a write, so this is a race at most)
   const [startFailed, setStartFailed] = useState(false);
-  const demoLink = !isDemo && isDemoCompany(companyId);
+  const demoLink = !isDemo && environment === DEMO_ENVIRONMENT && isDemoCompany(companyId);
   const openDemo = demoLink && canStart && !startFailed;
   useEffect(() => {
     if (!openDemo) return;
