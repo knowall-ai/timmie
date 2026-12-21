@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 
 const tones: Record<string, string> = {
@@ -104,6 +104,13 @@ function groupFor(entry: Entry, group: Group) {
       ? 'Multiple repositories'
       : 'Mixed statuses';
 }
+const monthName = (month: string, format: 'long' | 'short' | 'narrow') =>
+  new Date(month + '-01').toLocaleDateString('en-GB', {
+    month: format,
+    timeZone: 'UTC',
+    ...(format === 'long' ? { year: 'numeric' } : {}),
+  });
+
 export function ContractSecurity({
   report: r,
   portal,
@@ -136,6 +143,18 @@ export function ContractSecurity({
   );
   const max = Math.ceil(top / 4) * 4;
   const n = months.length;
+  // Measure the plot itself: the priorities panel and page gutters also take space.
+  const plot = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!plot.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(plot.current);
+    return () => observer.disconnect();
+  }, []);
+  const column = width / n;
+  const compact = column < 39;
+  const stride = width ? Math.max(1, Math.ceil(14 / column)) : 1;
   const bar = (i: number) =>
     months[i].future
       ? point(i)?.expected
@@ -199,8 +218,8 @@ export function ContractSecurity({
               {r.missingDates} omitted without a confirmed publication date.
             </p>
           )}
-          <div className="overflow-x-auto pt-6 pb-2">
-            <div className="relative mr-1 mb-10 ml-7 h-52" style={{ minWidth: n * 41 }}>
+          <div className="pt-6 pb-2">
+            <div ref={plot} className={`relative mr-1 ml-7 h-52 ${compact ? 'mb-6' : 'mb-10'}`}>
               {[0, 1, 2, 3, 4].map((v) => (
                 <div
                   key={v}
@@ -219,10 +238,14 @@ export function ContractSecurity({
                     <button
                       type="button"
                       key={m.month}
-                      aria-label={m.month + ' · ' + desc(i)}
-                      className="relative flex h-full flex-1 flex-col items-center justify-end hover:bg-white/5 focus-visible:outline-purple-300"
-                      onMouseEnter={() => setHover(i)}
-                      onMouseLeave={() => setHover(null)}
+                      aria-label={monthName(m.month, 'long') + ' · ' + desc(i)}
+                      className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end hover:bg-white/5 focus-visible:outline-purple-300"
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === 'mouse') setHover(i);
+                      }}
+                      onPointerLeave={(event) => {
+                        if (event.pointerType === 'mouse') setHover(null);
+                      }}
                       onFocus={() => setHover(i)}
                       onBlur={() => setHover(null)}
                       onClick={() => setHover(i)}
@@ -230,13 +253,17 @@ export function ContractSecurity({
                         if (e.key === 'Escape') setHover(null);
                       }}
                     >
-                      <span className="mb-1 text-xs font-medium">{value ?? '—'}</span>
+                      {(!compact || !value) && column >= String(value ?? '—').length * 7 + 2 && (
+                        <span className="mb-1 text-xs font-medium">{value ?? '—'}</span>
+                      )}
                       <span
                         className={
                           'flex w-3/5 max-w-11 shrink-0 flex-col overflow-hidden rounded-t ' +
-                          (m.future && value
-                            ? 'border border-dashed border-purple-300/80 bg-purple-400/15'
-                            : '')
+                          (m.future && value && column < 5
+                            ? 'bg-purple-400/50'
+                            : m.future && value
+                              ? 'border border-dashed border-purple-300/80 bg-purple-400/15'
+                              : '')
                         }
                         style={{ height: ((value ?? 0) * 100) / max + '%' }}
                       >
@@ -250,14 +277,20 @@ export function ContractSecurity({
                           ) : null;
                         })}
                       </span>
-                      <span className="absolute top-full mt-2 text-xs text-slate-400">
-                        {new Date(m.month + '-01').toLocaleDateString('en-GB', {
-                          month: 'short',
-                          timeZone: 'UTC',
-                        })}
-                        <br />
-                        {m.month.slice(0, 4)}
-                      </span>
+                      {i % stride === 0 && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-full mt-2 text-xs text-slate-400"
+                        >
+                          {monthName(m.month, compact ? 'narrow' : 'short')}
+                          {!compact && (
+                            <>
+                              <br />
+                              {m.month.slice(0, 4)}
+                            </>
+                          )}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -300,8 +333,18 @@ export function ContractSecurity({
                   style={hover < n / 2 ? { right: 0 } : { left: 0 }}
                 >
                   <strong>
-                    {months[hover].month} · {desc(hover)}
+                    {monthName(months[hover].month, 'long')} · {desc(hover)}
                   </strong>
+                  {months[hover].future &&
+                    names.slice(1).map(
+                      (key) =>
+                        !hidden.includes(key) &&
+                        point(hover)?.[key] != null && (
+                          <div key={key} style={{ color: models[key] }}>
+                            {label(key)} · {point(hover)?.[key]}
+                          </div>
+                        )
+                    )}
                   {months[hover].entries.map((a) => (
                     <div key={a.id} className="mt-1">
                       <span style={{ color: tones[a.severity] }}>◆ {label(a.severity)}</span> {a.id}{' '}

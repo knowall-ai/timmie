@@ -91,3 +91,52 @@ it('shows current cases once, changes grouping and requests publication dates', 
   await screen.findByText('Demo summary');
   expect(get.mock.calls[1][0].searchParams.get('basis')).toBe('published');
 });
+
+it('keeps all contract months on a compact axis with exact projections on tap', async () => {
+  const months = Array.from({ length: 12 }, (_, i) => ({
+    month: '2026-' + String(i + 1).padStart(2, '0'),
+    future: i >= 9,
+    complete: i < 9,
+    entries: [],
+  }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private callback: (entries: unknown[]) => void) {}
+      observe() {
+        this.callback([{ contentRect: { width: 216 } }]);
+      }
+      disconnect() {}
+    }
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: 2,
+        basis: 'matched',
+        start: '2026-01-01',
+        end: '2026-12-31',
+        months,
+        priority: [],
+        missingDates: 0,
+        summary: { text: 'Demo', at: '2026-09-30' },
+        forecast: {
+          offset: 0,
+          pooled: true,
+          points: months.map(() => ({ expected: 12.3, linear: 15, exponential: 18 })),
+        },
+      }),
+    })
+  );
+  render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
+  const last = await screen.findByRole('button', { name: /December 2026 · Expected 12.3/ });
+  expect(screen.getAllByRole('button', { name: /2026 ·/ })).toHaveLength(12);
+  expect(last.textContent).toBe('D');
+  fireEvent.click(screen.getByRole('button', { name: /Linear/ }));
+  fireEvent.click(last);
+  fireEvent.mouseLeave(last);
+  expect(screen.getByRole('tooltip').textContent).toContain('December 2026 · Expected 12.3');
+  expect(screen.getByRole('tooltip').textContent).toContain('Linear · 15');
+});
