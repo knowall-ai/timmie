@@ -283,3 +283,27 @@ it('distinguishes unavailable planning data from an empty plan', async () => {
   const figures = await projectService.getProjectFigures(projects);
   expect(figures.get('PR00010')?.futurePlannedHours).toBeUndefined();
 });
+
+it.each([
+  [99, '99', 'text-white'],
+  [99.9, '<100', 'text-white'],
+  [99.9999995, '100', 'text-amber-400'],
+  [100, '100', 'text-amber-400'],
+  [110, '110', 'text-amber-400'],
+  [120, '120', 'text-amber-400'],
+  [120.0000005, '120', 'text-amber-400'],
+  [120.1, '>120', 'text-red-400'],
+  [121, '121', 'text-red-400'],
+] as const)('colours a forecast of %s percent', (hours, percent, colour) => {
+  useProjectsStore.setState({
+    projects: [
+      { ...projects[0], totalHours: 80, estimateHours: 100, futurePlannedHours: hours - 80 },
+    ],
+    fetchProjects: vi.fn(async () => {}),
+    fetchProjectHours: vi.fn(async () => {}),
+  });
+  render(<ProjectList />);
+  const row = within(screen.getByText('Contoso Website').closest('tr')!);
+  if (percent === '100') expect(row.getByText('On estimate')).toBeVisible();
+  expect(row.getByText((text) => text.endsWith('(' + percent + '%)'))).toHaveClass(colour);
+});

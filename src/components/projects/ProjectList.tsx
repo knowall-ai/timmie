@@ -738,8 +738,20 @@ function ProjectForecast({ project }: { project: Project }) {
   const days = (hours: number) => formatDays(hours, project.hoursPerDay);
   const noPlan = planned === 0 && project.status === 'active';
   const variance = forecast !== undefined && estimate ? forecast - estimate : undefined;
-  const over = variance !== undefined && variance > 0.000001;
-  const near = forecast !== undefined && estimate && forecast >= estimate * 0.9;
+  const tolerance = 0.000001;
+  const over = variance !== undefined && variance > tolerance;
+  const ratio =
+    forecast !== undefined && estimate && estimate > 0 ? forecast / estimate : undefined;
+  const atBudget = ratio !== undefined && variance !== undefined && variance >= -tolerance;
+  const aboveLimit =
+    forecast !== undefined &&
+    estimate !== undefined &&
+    estimate > 0 &&
+    forecast - estimate * 1.2 > tolerance;
+  const percent = ratio === undefined ? undefined : Math.round(ratio * 100);
+  // Keep rounding from showing an out-of-band value as exactly 100% or 120%.
+  const label =
+    aboveLimit && percent === 120 ? '>120' : !atBudget && percent === 100 ? '<100' : percent;
   return (
     <>
       <td
@@ -760,12 +772,14 @@ function ProjectForecast({ project }: { project: Project }) {
         ) : noPlan && !over ? (
           <span className="text-gray-400">Unplanned</span>
         ) : (
-          <div className={cn(over ? 'text-red-400' : near ? 'text-amber-400' : 'text-white')}>
+          <div
+            className={cn(aboveLimit ? 'text-red-400' : atBudget ? 'text-amber-400' : 'text-white')}
+          >
             {days(forecast)}
-            {estimate ? ' (' + getPercentOfEstimate(forecast, estimate) + '%)' : null}
+            {label !== undefined ? ' (' + label + '%)' : null}
             {variance !== undefined && (
               <div className="text-xs">
-                {Math.abs(variance) < 0.000001
+                {Math.abs(variance) <= tolerance
                   ? 'On estimate'
                   : days(Math.abs(variance)) + (over ? ' over' : ' under')}
               </div>
