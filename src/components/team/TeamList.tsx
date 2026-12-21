@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { addDays, format } from 'date-fns';
+import { withResourceParam } from '@/utils/teammateParam';
 import toast from 'react-hot-toast';
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
 import { Pie } from 'react-chartjs-2';
@@ -27,7 +29,13 @@ import {
   getStageSegments,
 } from '@/components/ui';
 import { bcClient, loadTeamHours, ExtensionNotInstalledError } from '@/services/bc';
-import { useCompanyStore, useBillableTargetStore, usePlanStore, useResourcePhotos } from '@/hooks';
+import {
+  useCompanyPath,
+  useCompanyStore,
+  useBillableTargetStore,
+  usePlanStore,
+  useResourcePhotos,
+} from '@/hooks';
 import { useAuth } from '@/services/auth';
 import {
   getLicenceTag,
@@ -141,6 +149,10 @@ export function TeamList() {
 
   // Week navigation state
   const [currentWeekStart, setCurrentWeekStart] = useState(() => getWeekStart(new Date()));
+
+  const toHref = useCompanyPath();
+  // The middle day picks the month containing most of the selected week.
+  const reportMonth = format(addDays(currentWeekStart, 3), 'yyyy-MM');
 
   // Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -626,6 +638,9 @@ export function TeamList() {
             {/* Team Members Table */}
             <TeamTable
               rows={displayRows}
+              monthlyReportHref={({ number }) =>
+                toHref('/team/monthly' + withResourceParam('month=' + reportMonth, number))
+              }
               targetsEnabled={targetsEnabled}
               showGitHub={githubFieldPresent}
               companyName={selectedCompany?.name}

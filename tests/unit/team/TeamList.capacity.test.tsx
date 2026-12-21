@@ -74,6 +74,18 @@ describe('TeamList weekly capacity', () => {
     hours = {};
   });
 
+  it('links each monthly report to the correct resource, including special characters', async () => {
+    resources = [person('r1', 'A&B', 'Alex Contoso'), person('r2', 'R2', 'Sam Contoso')];
+    render(<TeamList />);
+    for (const resource of resources) {
+      const link = await screen.findByRole('link', { name: 'Monthly report for ' + resource.name });
+      const url = new URL(link.getAttribute('href')!, window.location.origin);
+      expect(url.pathname).toMatch(/\/team\/monthly$/);
+      expect(url.searchParams.get('resource')).toBe(resource.number);
+      expect(url.searchParams.get('month')).toMatch(/^\d{4}-\d{2}$/);
+    }
+  });
+
   it('keeps the current behaviour on extensions without weekly capacity', async () => {
     resources = [person('r1', 'R9001', 'Alex Contoso')];
     render(<TeamList />);
