@@ -8,6 +8,7 @@ const client = vi.hoisted(() => ({
   getTimeSheetDetailsForJob: vi.fn(),
   getJobPlanningLines: vi.fn(async () => []),
   getResourceUnitsOfMeasure: vi.fn(async () => []),
+  getJobCostEntries: vi.fn(async () => null),
   getTimeEntries: vi.fn(async () => []),
   getJobTasks: vi.fn(async () => []),
 }));
