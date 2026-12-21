@@ -117,6 +117,11 @@ takes it with a conditional write (`If-Match` on the record's ETag), which BC ma
 agents trying at once, exactly one succeeds, and each take adds one to the epoch. It renews the
 lease with every heartbeat and releases it when its work has stopped.
 
+* *Enable leases per company.* Deploy support for leases before switching any agents.
+  Existing v1.0 clients continue until an administrator drains the old worker and creates
+  the first lease atomically. From that point the extension requires an epoch on all
+  protected endpoints, including v1.0. A lease can expire but cannot be deleted to bypass
+  enforcement. Roll back by assigning a compatible worker a fresh epoch.
 * *Every protected write is fenced.* Claiming a request, running a sweep and every write the
   agent makes carry the epoch it holds. The extension checks, in the same transaction as the
   write, that the company's lease still has that epoch and owner and hasn't expired, and refuses
@@ -127,6 +132,14 @@ lease with every heartbeat and releases it when its work has stopped.
   holder sees it when it renews, drains its work and releases. The extension refuses a renewal by
   anyone other than the requested owner, so an agent that ignores the request, such as an
   old-style custom agent, loses the lease when it next expires. The requested owner then takes it.
+
+Only a BC administrator with a dedicated handover permission can set `requestedOwner`
+through an action that checks the caller and ETag. Workers can renew but cannot change the
+requested owner. Save the desired owner and a revision in OrgSettings, then reconcile each
+company against that revision. Show pending, successful and failed companies separately.
+On a conflict, reload both records before retrying. On permission failure, show the
+required permission and let an authorised admin retry. Keep the last confirmed owner
+active until the write succeeds. Recheck pending companies on each settings load.
 
 The shared core in `agent/` does all of this for the worker, the skill pack and the MCP server
 alike, so it holds in both directions. A request the outgoing agent was holding when it lost the
@@ -355,10 +368,9 @@ The bot belongs to the hosted agent: a customer on their own agent would bring t
 Hosted Timmie is charged per active user, in sats, as on the pricing page: 10,000 sats per user
 per month, and the agent is included.
 
-* *Who counts:* each person who signed in to hosted Timmie that month. That is the simplest thing
-  to track and the fairest: people who don't use Timmie aren't charged for. The web app's server
-  records it (tenant and user object ID, the same keys as the organisation settings) in a usage
-  table on sign-in. The count doesn't depend on which agent the organisation chose, so an
+* *Who counts:* each person using hosted Timmie that month. On each authenticated settings
+  load, including the 15-minute refresh, the server upserts one usage row keyed by tenant,
+  user object ID and UTC month. Exclude suspended access and billing-only visits. The count doesn't depend on which agent the organisation chose, so an
   organisation on *Your own agent* or *None* is metered the same way as one on Timmie. The
   worker can't be the meter: those organisations never give it access.
 * *Who pays:* the organisation, never the individual. Per user is only how the amount is worked
@@ -382,13 +394,12 @@ per month, and the agent is included.
   within 15 minutes, not only at their next sign-in. Suspended, the app shows everyone a
   "suspended" page, with *Settings > Billing* still open to admins so they can top up. Hosted
   Timmie also skips the tenant and sets its heartbeat status to "Unavailable: subscription
-  inactive" (see _Finding work_). No monthly charge is taken while the balance is below zero,
-  in the grace period or suspended, so the debt is never more than the one unpaid month however
-  long the grace period is. Data in BC is untouched throughout.
-* *Coming back:* the organisation is reactivated when the balance is back above zero, not on
-  any payment. A top-up smaller than the debt reduces it, and the page says how much more is
-  needed. The next monthly charge then runs as normal; the months spent below zero are not
-  charged for afterwards.
+  inactive" (see _Finding work_). Grace ends before the next billing date. Retain usage during grace for
+  the next invoice. If still suspended at billing time, defer that invoice until reactivation
+  and collect it once, using the same tenant and month key. Data in BC is untouched.
+* *Coming back:* the organisation is reactivated when the balance reaches zero or more after
+  applying deferred invoices. Show the full outstanding amount before top-up. Months spent
+  entirely suspended have no usage charge.
 * *Auto top-up (later):* the admin connects a wallet with Nostr Wallet Connect and a spending
   limit, and the balance is topped up automatically when it runs low.
 * *Fiat (later):* a Microsoft marketplace (transactable SaaS) listing could add card or invoice
@@ -413,7 +424,10 @@ per month, and the agent is included.
 
 . Publish the contract document. Move the timesheet review and time suggestion skills into
   `agent/skills/` on one shared core, with the prompt-injection rules, and build the MCP server
-  in `agent/mcp/` on the same core. Point Poppie at the pack.
+  in `agent/mcp/` on the same core.
+. Ship lease support and handover permissions. Test mixed-version clients, stale writes,
+  partial handovers and recovery in a sandbox. Drain each old worker and enable its lease
+  before pointing the replacement at the pack.
 . Teach the web app the `Unavailable:` heartbeat status.
 . Build the hosted worker in `agent/worker/`, with requests, reviews and calendar suggestions,
   for one test tenant.
