@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+// @vitest-environment node
+import { beforeEach, describe, it, expect, vi, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET, PATCH } from '@/app/api/bc/[...path]/route';
 
@@ -17,7 +18,14 @@ function stubFetch(body: unknown, status = 200) {
   return fetchMock;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_AZURE_TENANT_ID', 'tenant');
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+const headers = { authorization: 'Bearer user-token' };
 
 describe('Business Central relay', () => {
   it("forwards the path, query and the user's token, and nothing else", async () => {
@@ -38,8 +46,15 @@ describe('Business Central relay', () => {
   });
 
   it('points next-page links back at the relay', async () => {
-    stubFetch({ value: [1], '@odata.nextLink': `${BC}/tenant/sandbox/api/x?$skiptoken=2` });
-    const body = await (await GET(new NextRequest(`http://localhost:3000${path}`))).json();
+    stubFetch({
+      description: BC,
+      value: [1],
+      '@odata.nextLink': `${BC}/tenant/sandbox/api/x?$skiptoken=2`,
+    });
+    const body = await (
+      await GET(new NextRequest(`http://localhost:3000${path}`, { headers }))
+    ).json();
+    expect(body.description).toBe(BC);
     expect(body['@odata.nextLink']).toBe('/api/bc/tenant/sandbox/api/x?$skiptoken=2');
   });
 
@@ -48,7 +63,7 @@ describe('Business Central relay', () => {
     await PATCH(
       new NextRequest(`http://localhost:3000${path}`, {
         method: 'PATCH',
-        headers: { 'if-match': '*', 'content-type': 'application/json' },
+        headers: { ...headers, 'if-match': '*', 'content-type': 'application/json' },
         body: JSON.stringify({ quantity: 2 }),
       })
     );
@@ -65,5 +80,27 @@ describe('Business Central relay', () => {
       expect(response.status).toBe(400);
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('rejects missing tokens, other tenants and unknown environments before forwarding', async () => {
+    const fetchMock = stubFetch({});
+    const url = 'http://localhost:3000' + path;
+    expect((await GET(new NextRequest(url))).status).toBe(401);
+    for (const part of ['tenant', 'sandbox'])
+      expect((await GET(new NextRequest(url.replace(part, 'other'), { headers }))).status).toBe(
+        400
+      );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['TimeoutError', 504],
+    ['TypeError', 502],
+  ])('maps %s to a safe gateway response', async (name, status) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(Object.assign(new Error('private detail'), { name }))
+    );
+    const response = await GET(new NextRequest('http://localhost:3000' + path, { headers }));
+    expect(response.status).toBe(status);
+    expect(await response.text()).not.toContain('private detail');
   });
 });

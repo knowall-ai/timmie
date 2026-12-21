@@ -120,7 +120,16 @@ async function bcFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Re
       response.headers?.get('retry-after') ?? null,
       attempt
     );
-    if (delay === null) return response;
+    if (delay === null) {
+      if (
+        (response.status === 502 || response.status === 504) &&
+        typeof window !== 'undefined' &&
+        !init?.signal?.aborted
+      ) {
+        window.dispatchEvent(new Event(BC_UNREACHABLE_EVENT));
+      }
+      return response;
+    }
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
 }
