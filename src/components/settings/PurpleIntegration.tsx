@@ -1,10 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { ShieldCheckIcon } from '@heroicons/react/24/outline';
+import { ArrowTopRightOnSquareIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
 import { Card } from '@/components/ui';
 import { activeCompanyKey } from '@/hooks/companyScope';
 import { bcClient } from '@/services/bc/bcClient';
-import { purpleOrigins, trustedPortal, verifyPortal } from '@/services/purple';
+import {
+  PortalVerificationError,
+  purpleOrigins,
+  trustedPortal,
+  verifyPortal,
+} from '@/services/purple';
 import type { BCTimmieSetup } from '@/types';
 
 export function PurpleIntegration() {
@@ -46,8 +51,13 @@ function Connection({ initial }: { initial: BCTimmieSetup }) {
         () => {
           if (live) setVerified(true);
         },
-        () => {
-          if (live) setError('Could not verify the connection. Sign in and test again.');
+        (e) => {
+          if (live)
+            setError(
+              e instanceof PortalVerificationError
+                ? e.message
+                : 'Could not verify the connection. Sign in and test again.'
+            );
         }
       )
       .finally(() => {
@@ -82,7 +92,7 @@ function Connection({ initial }: { initial: BCTimmieSetup }) {
       setVerified(connect);
     } catch (e) {
       setError(
-        action === 'test' && e instanceof Error && e.name === 'Error'
+        e instanceof PortalVerificationError
           ? e.message
           : 'Could not confirm the connection. Refresh settings and test again.'
       );
@@ -157,12 +167,13 @@ function Connection({ initial }: { initial: BCTimmieSetup }) {
           {!portal && <p role="alert">Enter an HTTPS address approved for this installation.</p>}
           {portal && (
             <a
-              className="text-timmie-500 block hover:underline"
+              className="text-timmie-500 inline-flex items-center gap-1 hover:underline"
               href={portal + '/login'}
               target="_blank"
               rel="noopener noreferrer"
             >
-              Sign in with Microsoft Entra ID ↗
+              Sign in with Microsoft Entra ID{' '}
+              <ArrowTopRightOnSquareIcon aria-hidden="true" className="h-4 w-4" />
             </a>
           )}
           <div className="flex flex-wrap items-center gap-3">

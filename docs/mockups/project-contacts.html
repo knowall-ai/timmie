@@ -1,0 +1,2214 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Project contacts · Timmie preview</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --green: #9dff0a;
+        --sub: #a4b2c7;
+        --line: #334155;
+        --panel: #1e293b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #020617;
+        color: #f8fafc;
+        font:
+          14px/1.5 Inter,
+          system-ui,
+          sans-serif;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .row,
+      button,
+      .link,
+      .brand,
+      nav span {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      .wrap {
+        width: min(1216px, calc(100% - 64px));
+        margin: auto;
+      }
+      header {
+        background: #0f172a;
+        border-bottom: 1px solid var(--line);
+      }
+      header > .wrap {
+        min-height: 64px;
+      }
+      .brand {
+        font-size: 20px;
+        font-weight: 700;
+        margin-right: 22px;
+      }
+      .logo,
+      .metric > svg {
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+      }
+      .logo {
+        width: 32px;
+        height: 32px;
+        background: var(--green);
+        color: #030712;
+        box-shadow: 0 3px 14px #9dff0a24;
+      }
+      .logo svg {
+        width: 21px;
+        height: 21px;
+        stroke: none;
+      }
+      nav,
+      .muted,
+      .link {
+        color: var(--sub);
+      }
+      nav span {
+        padding: 8px 13px;
+        font-weight: 500;
+      }
+      nav .current {
+        color: var(--green);
+        background: #9dff0a17;
+        border-radius: 8px;
+      }
+      button,
+      select {
+        cursor: pointer;
+        color: inherit;
+        font: inherit;
+        border: 0;
+        background: none;
+        padding: 0;
+      }
+      select,
+      .action {
+        background: var(--line);
+        border: 1px solid #475569;
+        border-radius: 8px;
+        padding: 8px 12px;
+        color: #e2e8f0;
+      }
+      select {
+        background: #172033;
+        font-size: 13px;
+      }
+      label {
+        font-size: 13px;
+        color: var(--sub);
+      }
+      button:hover,
+      .link:hover {
+        color: var(--green);
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      :focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: 3px;
+      }
+      main.wrap {
+        padding: 30px 0;
+      }
+      .title {
+        align-items: flex-start;
+        margin: 20px 0 24px;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+      .project {
+        padding-left: 32px;
+        position: relative;
+      }
+      .project:before {
+        content: '';
+        position: absolute;
+        top: 5px;
+        left: 0;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #38bdf8;
+      }
+      code {
+        font-size: 14px;
+        color: var(--sub);
+      }
+      .tag {
+        border-radius: 4px;
+        padding: 2px 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #4ade80;
+        background: #22c55e28;
+      }
+      .fixed {
+        color: #c084fc;
+        background: #a855f72e;
+      }
+      h1 {
+        font-size: 25px;
+        line-height: 1.3;
+        letter-spacing: -0.025em;
+        margin: 6px 0 3px;
+      }
+      .customer {
+        font-size: 16px;
+      }
+      .dates {
+        margin-top: 10px;
+        gap: 18px;
+        flex-wrap: wrap;
+      }
+      .dates svg,
+      .link svg {
+        width: 16px;
+        height: 16px;
+      }
+      .contacts,
+      .metric,
+      dialog {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      .contacts {
+        overflow: hidden;
+      }
+      .contacts > div:first-child {
+        padding: 10px 22px;
+        background: #172033;
+        flex-wrap: wrap;
+      }
+      h2 {
+        font-size: 16px;
+        letter-spacing: -0.01em;
+        font-weight: 600;
+      }
+      h2 svg {
+        color: var(--green);
+        width: 21px;
+        height: 21px;
+      }
+      #count {
+        font-size: 12px;
+        border-radius: 12px;
+        background: var(--line);
+        padding: 1px 8px;
+        color: #dbe4f3;
+      }
+      #toggle[aria-expanded='false'] svg {
+        transform: rotate(-90deg);
+      }
+      #toggle {
+        padding: 5px;
+        color: var(--sub);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .back {
+        flex-wrap: wrap;
+      }
+      #variants {
+        display: flex;
+        padding: 3px;
+        border-radius: 9px;
+        border: 1px solid var(--line);
+        background: #0f172a;
+      }
+      #variants button {
+        font-size: 13px;
+        font-weight: 500;
+        padding: 6px 12px;
+        border-radius: 6px;
+      }
+      #variants [aria-pressed='true'] {
+        color: var(--green);
+        background: #9dff0a16;
+      }
+      .contacts {
+        background: #121c30;
+      }
+      .contacts > div:first-child {
+        background: transparent;
+        padding: 12px 18px 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        padding: 14px 18px 18px;
+      }
+      .entry {
+        position: relative;
+        display: grid;
+        align-content: center;
+        min-width: 0;
+        background: #1f2c42;
+        border: 1px solid #3b4b63;
+        border-radius: 11px;
+        padding: 16px;
+        gap: 8px;
+        overflow: hidden;
+      }
+      .entry:focus-within,
+      .entry:hover {
+        border-color: var(--ink);
+      }
+      .role {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink);
+        gap: 8px;
+      }
+      .role svg {
+        width: 17px;
+        height: 17px;
+      }
+      .avatar {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: var(--tint);
+        color: var(--ink);
+        font-weight: 600;
+        flex-shrink: 0;
+      }
+      .person {
+        min-width: 0;
+        text-align: left;
+        gap: 12px;
+        border-radius: 4px;
+      }
+      .person:after,
+      .assign:after {
+        content: '';
+        position: absolute;
+        inset: 0;
+      }
+      .name {
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 1.35;
+        letter-spacing: -0.015em;
+        overflow-wrap: anywhere;
+        display: block;
+      }
+      .sub {
+        display: block;
+        color: var(--sub);
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      .quick {
+        gap: 7px;
+        min-width: 0;
+        color: #d9e3f2;
+        font-size: 13px;
+      }
+      .quick svg {
+        width: 15px;
+        height: 15px;
+        color: var(--sub);
+      }
+      .quick a,
+      .edit-person {
+        position: relative;
+        z-index: 1;
+      }
+      .quick a {
+        overflow-wrap: anywhere;
+        min-width: 0;
+      }
+      .edit-person,
+      .icon-button {
+        width: 32px;
+        height: 32px;
+        justify-content: center;
+        flex-shrink: 0;
+        color: var(--sub);
+        border-radius: 6px;
+      }
+      .edit-person {
+        position: absolute;
+        right: 9px;
+        top: 8px;
+      }
+      .edit-person svg,
+      .icon-button svg {
+        height: 16px;
+        width: 16px;
+      }
+      .edit-person:hover,
+      .icon-button:hover {
+        background: #ffffff0b;
+        color: var(--green);
+      }
+      .entry.vacant {
+        background: #172237;
+        border: 1.5px dashed #5e708a;
+      }
+      .vacant:hover {
+        border-color: var(--green);
+      }
+      .assign {
+        color: #d7e3f0;
+        justify-content: center;
+        font-weight: 500;
+      }
+      .assign svg {
+        color: var(--green);
+      }
+      .unavailable {
+        font-size: 13px;
+        color: var(--sub);
+      }
+      [data-layout='a'] .entry {
+        grid-template-columns: 42px minmax(0, 1fr) 26px;
+        gap: 1px 12px;
+        min-height: 110px;
+      }
+      [data-layout='a'] .role {
+        grid-column: 2;
+        grid-row: 1;
+      }
+      [data-layout='a'] .person {
+        grid-column: 2/4;
+        grid-row: 2;
+        min-width: 0;
+        margin-right: 22px;
+      }
+      [data-layout='a'] .person .avatar {
+        grid-area: auto;
+        position: absolute;
+        left: 16px;
+        top: 50%;
+        transform: translateY(-50%);
+      }
+      @media (min-width: 861px) and (max-width: 1220px), (max-width: 410px) {
+        [data-layout='a'] .person .avatar {
+          left: 12px;
+          top: 14px;
+          transform: none;
+        }
+      }
+      #role-actions {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        margin-top: 12px;
+      }
+      #role-actions button {
+        color: #abd7ff;
+        padding: 6px 0;
+      }
+      #role-actions button:hover {
+        text-decoration: underline;
+      }
+      [data-layout='a'] .person:focus-visible:after {
+        outline: 2px solid var(--green);
+        outline-offset: -4px;
+        border-radius: 11px;
+      }
+      [data-layout='a'] .avatar {
+        grid-row: 1/4;
+        grid-column: 1;
+        align-self: center;
+      }
+      [data-layout='a'] .who {
+        grid-column: 2;
+        grid-row: 2;
+      }
+      [data-layout='a'] .quick {
+        grid-column: 2/4;
+        grid-row: 3;
+        min-height: 25px;
+      }
+      [data-layout='a'] .role svg,
+      [data-layout='a'] .quick svg,
+      [data-layout='a'] .sub {
+        display: none;
+      }
+      [data-layout='a'] .assign,
+      [data-layout='a'] .unavailable {
+        grid-column: 2/4;
+        justify-content: flex-start;
+        grid-row: 2/4;
+        padding: 5px 0;
+        font-size: 16px;
+      }
+      [data-layout='a'] .vacant .avatar {
+        background: none;
+        border: 1.5px dashed var(--ink);
+      }
+      [data-layout='a'] .assign svg {
+        display: none;
+      }
+      [data-layout='b'] .entry {
+        padding: 0 16px 13px;
+        gap: 13px;
+        align-content: start;
+      }
+      [data-layout='b'] .role {
+        background: color-mix(in srgb, var(--tint) 48%, #182337);
+        padding: 10px 16px;
+        margin: 0 -16px;
+        border-bottom: 1px solid #ffffff10;
+      }
+      [data-layout='b'] .edit-person {
+        top: 4px;
+      }
+      [data-layout='b'] .quick {
+        padding-top: 10px;
+        border-top: 1px solid #39485e;
+        min-height: 36px;
+      }
+      [data-layout='b'] .vacant {
+        grid-template-rows: auto 1fr;
+      }
+      [data-layout='b'] .vacant .avatar,
+      [data-layout='c'] .role svg {
+        display: none;
+      }
+      [data-layout='b'] .assign,
+      [data-layout='b'] .unavailable {
+        align-self: center;
+        justify-self: center;
+        min-height: 72px;
+        display: flex;
+        align-items: center;
+      }
+      [data-layout='c'] .entry {
+        text-align: center;
+        background: linear-gradient(
+          180deg,
+          color-mix(in srgb, var(--tint) 40%, #1e293b),
+          #1b273b 68%
+        );
+        align-content: start;
+        justify-items: center;
+        gap: 10px;
+      }
+      [data-layout='c'] .role {
+        border-radius: 20px;
+        padding: 3px 12px;
+        background: var(--tint);
+        font-size: 12px;
+      }
+      [data-layout='c'] .person {
+        flex-direction: column;
+        text-align: center;
+        gap: 7px;
+      }
+      [data-layout='c'] .avatar {
+        width: 56px;
+        height: 56px;
+        font-size: 19px;
+        border: 1px solid color-mix(in srgb, var(--ink) 32%, transparent);
+      }
+      [data-layout='c'] .quick {
+        justify-content: center;
+        gap: 10px;
+        min-height: 27px;
+      }
+      [data-layout='c'] .vacant {
+        background: #172237;
+      }
+      [data-layout='c'] .vacant .avatar {
+        border: 1.5px dashed var(--ink);
+        background: transparent;
+      }
+      [data-layout='c'] .assign {
+        border: 1px dotted #8598b6;
+        border-radius: 7px;
+        padding: 7px 12px;
+        margin: 4px 0;
+      }
+      @media (max-width: 1090px) {
+        .people {
+          padding: 12px;
+          gap: 10px;
+        }
+        .entry {
+          padding: 12px;
+        }
+        [data-layout='a'] .entry {
+          gap: 2px 9px;
+        }
+        [data-layout='a'] .quick {
+          grid-column: 1/4;
+          margin-top: 8px;
+        }
+        [data-layout='a'] .avatar {
+          grid-row: 1/3;
+        }
+        [data-layout='a'] .vacant .avatar {
+          grid-row: 1/4;
+        }
+      }
+      @media (max-width: 860px) {
+        .people {
+          grid-template-columns: 1fr;
+        }
+        [data-layout='a'] .entry {
+          min-height: 95px;
+        }
+        [data-layout='a'] .quick {
+          grid-column: 2/4;
+          margin-top: 0;
+        }
+        [data-layout='a'] .avatar {
+          grid-row: 1/4;
+        }
+        [data-layout='b'] .entry {
+          gap: 10px;
+        }
+        [data-layout='b'] .assign {
+          min-height: 52px;
+        }
+        #variants {
+          margin-left: auto;
+        }
+      }
+      @media (max-width: 640px) {
+        .back > span {
+          display: none;
+        }
+        #variants {
+          width: 100%;
+          margin: 0;
+          justify-content: space-between;
+        }
+        #variants button {
+          padding: 6px 3px;
+          flex-grow: 1;
+          justify-content: center;
+          font-size: 12px;
+        }
+        .people {
+          padding-top: 4px;
+        }
+      }
+      @media (max-width: 370px) {
+        [data-layout='a'] .quick {
+          grid-column: 1/4;
+          margin-top: 6px;
+        }
+        [data-layout='a'] .avatar {
+          grid-row: 1/3;
+        }
+      }
+      .teams {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-weight: 600;
+        background: #353864;
+        color: #d4d7ff;
+        padding: 5px 8px;
+        border-radius: 6px;
+        flex-shrink: 0;
+        font-size: 12px;
+      }
+      .teams:hover {
+        background: #464b88;
+        text-decoration: none;
+      }
+      .quick .teams svg {
+        display: block;
+        color: #b9baff;
+        width: 17px;
+        height: 17px;
+      }
+      [data-layout='a'] .quick {
+        grid-column: 2/4;
+      }
+      [data-layout='a'] .quick .teams {
+        position: absolute;
+        bottom: 13px;
+        right: 13px;
+      }
+      [data-layout='a'] .quick .mail {
+        margin-right: 72px;
+      }
+      [data-layout='c'] .quick {
+        flex-wrap: wrap;
+      }
+      [data-layout='c'] .quick .teams {
+        margin: 0;
+      }
+      .mail {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .quick .teams {
+        min-width: max-content;
+      }
+      @media (min-width: 861px) and (max-width: 1220px), (max-width: 410px) {
+        [data-layout='a'] .quick {
+          grid-column: 1/4;
+          margin-top: 6px;
+        }
+        [data-layout='a'] .avatar {
+          grid-row: 1/3;
+        }
+        [data-layout='a'] .quick .teams {
+          position: relative;
+          inset: auto;
+        }
+        [data-layout='a'] .quick .mail {
+          margin-right: 0;
+        }
+      }
+      @media (max-width: 365px), (min-width: 861px) and (max-width: 1050px) {
+        .quick {
+          flex-wrap: wrap;
+        }
+        .teams {
+          margin: 0;
+        }
+      }
+      .metrics {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(4, 1fr);
+        margin: 24px 0;
+      }
+      .metric {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 18px 16px;
+      }
+      .metric > svg {
+        background: #475569;
+        width: 36px;
+        height: 36px;
+        padding: 8px;
+      }
+      .metric div {
+        flex: 1;
+        color: var(--sub);
+      }
+      strong {
+        display: block;
+        color: white;
+        font-size: 24px;
+        letter-spacing: -0.025em;
+      }
+      small {
+        font-size: 12px;
+      }
+      .bar {
+        margin: 10px 0 4px;
+        height: 6px;
+        border-radius: 4px;
+        background: linear-gradient(to right, #5c9900 50%, var(--green) 50% 60%, #475569 60%);
+      }
+      footer {
+        font-size: 12px;
+        text-align: center;
+        color: var(--sub);
+        padding: 8px;
+      }
+      dialog {
+        width: min(460px, 92vw);
+        padding: 24px;
+        color: inherit;
+        box-shadow: 0 20px 90px #0009;
+      }
+      dialog::backdrop {
+        background: #020617bc;
+      }
+      dialog p {
+        margin-top: 14px;
+        color: var(--sub);
+      }
+      dl {
+        margin: 18px 0 0;
+      }
+      dl div {
+        padding: 10px 0;
+        border-top: 1px solid var(--line);
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      dd {
+        margin: 0;
+        color: #e2e8f0;
+        text-align: right;
+      }
+      #contact {
+        width: min(490px, 94vw);
+        padding: 20px;
+      }
+      #contact-name {
+        font-size: 20px;
+        overflow-wrap: anywhere;
+      }
+      #contact .avatar {
+        width: 48px;
+        height: 48px;
+      }
+      .identity {
+        align-items: flex-start;
+      }
+      .identity > div:first-of-type {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .identity .icon-button {
+        margin-top: -4px;
+      }
+      #contact-summary,
+      #notice {
+        font-size: 13px;
+      }
+      #notice:not(:empty) {
+        margin-top: 12px;
+        color: var(--green);
+      }
+      #details {
+        font-size: 14px;
+      }
+      #details > div {
+        align-items: center;
+        gap: 10px;
+      }
+      dt {
+        color: var(--sub);
+        flex-shrink: 0;
+        font-size: 13px;
+      }
+      dd {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      dd a {
+        color: #c6e2ff;
+      }
+      .missing {
+        color: var(--sub);
+        border: 1px dotted #889ab4;
+        border-radius: 6px;
+        padding: 4px 10px;
+        font-size: 13px;
+      }
+      #form-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin: 18px 0;
+      }
+      #form-fields .wide {
+        grid-column: 1/-1;
+      }
+      dialog input {
+        display: block;
+        width: 100%;
+        margin-top: 4px;
+        border: 1px solid #536480;
+        background: #0f172a;
+        color: #fff;
+        padding: 9px 10px;
+        border-radius: 7px;
+        font: 14px system-ui;
+      }
+      dialog p {
+        font-size: 13px;
+      }
+      .form-actions {
+        margin-top: 20px;
+        justify-content: flex-end;
+        gap: 18px;
+      }
+      .save {
+        background: var(--green);
+        color: #020617;
+        font-weight: 600;
+        padding: 8px 16px;
+        border-radius: 7px;
+      }
+      .save:hover {
+        color: black;
+        background: #b4ff3d;
+      }
+      #results {
+        display: grid;
+        gap: 5px;
+        margin: 12px 0;
+        max-height: 35vh;
+        overflow-y: auto;
+      }
+      #results button {
+        padding: 10px;
+        border-radius: 7px;
+        text-align: left;
+        background: #26344c;
+      }
+      #results button:focus-visible {
+        outline-offset: -2px;
+      }
+      #results small {
+        display: block;
+        color: var(--sub);
+        overflow-wrap: anywhere;
+      }
+      #picker label {
+        display: block;
+        margin-top: 16px;
+      }
+      #new-person {
+        color: var(--green);
+        margin-top: 16px;
+      }
+      @media (max-width: 400px) {
+        #contact {
+          padding: 14px;
+        }
+        #contact .avatar {
+          display: none;
+        }
+        #details {
+          font-size: 13px;
+        }
+        #form-fields {
+          gap: 9px;
+        }
+        dialog input {
+          padding: 9px 6px;
+        }
+      }
+      @media (max-width: 1130px) {
+        nav span {
+          padding: 8px 6px;
+        }
+        nav svg {
+          display: none;
+        }
+      }
+      @media (max-width: 980px) {
+        nav.row {
+          display: none;
+        }
+        .wrap {
+          width: calc(100% - 40px);
+        }
+        .metrics {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        .wrap {
+          width: calc(100% - 32px);
+        }
+        .brand {
+          margin: 0;
+        }
+        label span,
+        .print,
+        .dates svg {
+          display: none;
+        }
+        main.wrap {
+          padding: 18px 0;
+        }
+        select {
+          max-width: 49vw;
+        }
+        .project {
+          padding-left: 22px;
+        }
+        .project:before {
+          height: 12px;
+          width: 12px;
+        }
+        .title {
+          margin: 16px 0 20px;
+        }
+        .dates {
+          font-size: 12px;
+          gap: 12px;
+        }
+        h1 {
+          font-size: 22px;
+        }
+        .action {
+          margin-left: 22px;
+          font-size: 13px;
+          padding: 6px 9px;
+        }
+        .contacts > div:first-child {
+          padding: 12px 14px;
+        }
+        #contact {
+          padding: 16px;
+        }
+        .metrics {
+          gap: 10px;
+          margin: 16px 0;
+        }
+        .metric {
+          padding: 12px;
+        }
+        .metric > svg {
+          display: none;
+        }
+      }
+      @media print {
+        header,
+        .actions,
+        .contacts,
+        dialog,
+        footer,
+        .back {
+          display: none;
+        }
+        body {
+          background: white;
+        }
+        body,
+        strong,
+        h1,
+        .muted,
+        .metric div,
+        code {
+          color: black;
+        }
+        .metric {
+          background: none;
+        }
+      }
+      #company-open {
+        font-size: 16px;
+        margin: 5px 0;
+        color: #c5d4e8;
+        gap: 7px;
+        max-width: 100%;
+        text-align: left;
+      }
+      #company-open span {
+        border-bottom: 1px dotted currentColor;
+      }
+      #company-open:hover {
+        color: var(--green);
+      }
+      #company-open svg:last-child {
+        transform: rotate(-90deg);
+        width: 14px;
+      }
+      #company {
+        width: min(510px, 94vw);
+        padding: 0;
+        overflow: auto;
+        background: #182439;
+        border-color: #3b4b63;
+      }
+      .company-card {
+        min-width: 0;
+        color: #f8fafc;
+      }
+      .company-toolbar {
+        padding: 10px 18px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #c0ccdf;
+        background: #132035;
+        border-bottom: 1px solid #334155;
+      }
+      .company-toolbar > span svg {
+        color: var(--green);
+      }
+      .company-head {
+        gap: 14px;
+        padding: 20px 22px 18px;
+        align-items: flex-start;
+      }
+      .company-head h2 {
+        line-height: 1.26;
+        font-size: 21px;
+        letter-spacing: -0.02em;
+        overflow-wrap: anywhere;
+      }
+      .company-mark {
+        display: grid;
+        place-items: center;
+        width: 50px;
+        height: 50px;
+        flex-shrink: 0;
+        border-radius: 12px;
+        background: #224269;
+        color: #9bccff;
+      }
+      .company-mark svg {
+        height: 28px;
+        width: 28px;
+      }
+      .company-head small {
+        display: block;
+        color: #aabed7;
+        margin-top: 5px;
+        font-size: 13px;
+      }
+      .company-fields {
+        margin: 0 22px;
+      }
+      .company-fields > div {
+        align-items: baseline;
+        display: grid;
+        grid-template-columns: 115px minmax(0, 1fr);
+        padding: 12px 0;
+        gap: 8px;
+      }
+      .company-fields dd {
+        text-align: left;
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+      }
+      .company-fields a,
+      .company-foot a,
+      .company-foot button {
+        color: #abd7ff;
+      }
+      .company-fields .missing {
+        display: inline-block;
+      }
+      .company-foot {
+        padding: 14px 22px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        border-top: 1px solid #334155;
+        margin-top: 5px;
+        font-size: 13px;
+      }
+      .company-foot a svg {
+        width: 15px;
+        height: 15px;
+      }
+      .company-foot .people-total {
+        color: #d7e3f5;
+      }
+      .company-foot .people-total svg {
+        color: var(--green);
+      }
+      #company-form {
+        padding: 0 22px 22px;
+      }
+      #company-form label {
+        display: block;
+        margin: 10px 0;
+      }
+      #company-form div {
+        display: flex;
+        justify-content: flex-end;
+        gap: 18px;
+        margin-top: 16px;
+      }
+      @media (max-width: 540px) {
+        .company-head {
+          padding: 17px 15px;
+          gap: 10px;
+        }
+        .company-head h2 {
+          font-size: 18px;
+        }
+        .company-fields {
+          margin: 0 15px;
+        }
+        .company-mark {
+          width: 40px;
+          height: 40px;
+        }
+        .company-fields > div {
+          grid-template-columns: 92px minmax(0, 1fr);
+          gap: 7px;
+          font-size: 13px;
+          padding: 11px 0;
+        }
+        .company-fields dt {
+          font-size: 12px;
+        }
+        .company-toolbar,
+        .company-foot {
+          padding: 12px 15px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Heroicons
+MIT License
+
+Copyright (c) Tailwind Labs, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      style="position: absolute; width: 0; height: 0"
+    >
+      <symbol id="Banknotes" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z"
+        ></path>
+      </symbol>
+      <symbol id="CurrencyPound" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M14.121 7.629A3 3 0 0 0 9.017 9.43c-.023.212-.002.425.028.636l.506 3.541a4.5 4.5 0 0 1-.43 2.65L9 16.5l1.539-.513a2.25 2.25 0 0 1 1.422 0l.655.218a2.25 2.25 0 0 0 1.718-.122L15 15.75M8.25 12H12m9 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+        ></path>
+      </symbol>
+      <symbol id="Pencil" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125"
+        ></path>
+      </symbol>
+      <symbol id="UserPlus" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0ZM3 19.235v-.11a6.375 6.375 0 0 1 12.75 0v.109A12.318 12.318 0 0 1 9.374 21c-2.331 0-4.512-.645-6.374-1.766Z"
+        ></path>
+      </symbol>
+      <symbol id="Briefcase" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M20.25 14.15v4.25c0 1.094-.787 2.036-1.872 2.18-2.087.277-4.216.42-6.378.42s-4.291-.143-6.378-.42c-1.085-.144-1.872-1.086-1.872-2.18v-4.25m16.5 0a2.18 2.18 0 0 0 .75-1.661V8.706c0-1.081-.768-2.015-1.837-2.175a48.114 48.114 0 0 0-3.413-.387m4.5 8.006c-.194.165-.42.295-.673.38A23.978 23.978 0 0 1 12 15.75c-2.648 0-5.195-.429-7.577-1.22a2.016 2.016 0 0 1-.673-.38m0 0A2.18 2.18 0 0 1 3 12.489V8.706c0-1.081.768-2.015 1.837-2.175a48.111 48.111 0 0 1 3.413-.387m7.5 0V5.25A2.25 2.25 0 0 0 13.5 3h-3a2.25 2.25 0 0 0-2.25 2.25v.894m7.5 0a48.667 48.667 0 0 0-7.5 0M12 12.75h.008v.008H12v-.008Z"
+        ></path>
+      </symbol>
+      <symbol id="UserCircle" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M17.982 18.725A7.488 7.488 0 0 0 12 15.75a7.488 7.488 0 0 0-5.982 2.975m11.963 0a9 9 0 1 0-11.963 0m11.963 0A8.966 8.966 0 0 1 12 21a8.966 8.966 0 0 1-5.982-2.275M15 9.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
+        ></path>
+      </symbol>
+      <symbol id="BuildingOffice" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21"
+        ></path>
+      </symbol>
+      <symbol id="Plus" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
+      </symbol>
+      <symbol id="MagnifyingGlass" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
+        ></path>
+      </symbol>
+      <symbol id="ChatBubbleLeftRight" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M20.25 8.511c.884.284 1.5 1.128 1.5 2.097v4.286c0 1.136-.847 2.1-1.98 2.193-.34.027-.68.052-1.02.072v3.091l-3-3c-1.354 0-2.694-.055-4.02-.163a2.115 2.115 0 0 1-.825-.242m9.345-8.334a2.126 2.126 0 0 0-.476-.095 48.64 48.64 0 0 0-8.048 0c-1.131.094-1.976 1.057-1.976 2.192v4.286c0 .837.46 1.58 1.155 1.951m9.345-8.334V6.637c0-1.621-1.152-3.026-2.76-3.235A48.455 48.455 0 0 0 11.25 3c-2.115 0-4.198.137-6.24.402-1.608.209-2.76 1.614-2.76 3.235v6.226c0 1.621 1.152 3.026 2.76 3.235.577.075 1.157.14 1.74.194V21l4.155-4.155"
+        ></path>
+      </symbol>
+      <symbol id="Clock" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+        ></path>
+      </symbol>
+      <symbol id="Folder" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z"
+        ></path>
+      </symbol>
+      <symbol id="UserGroup" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z"
+        ></path>
+      </symbol>
+      <symbol id="CalendarDays" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5m-9-6h.008v.008H12v-.008ZM12 15h.008v.008H12V15Zm0 2.25h.008v.008H12v-.008ZM9.75 15h.008v.008H9.75V15Zm0 2.25h.008v.008H9.75v-.008ZM7.5 15h.008v.008H7.5V15Zm0 2.25h.008v.008H7.5v-.008Zm6.75-4.5h.008v.008h-.008v-.008Zm0 2.25h.008v.008h-.008V15Zm0 2.25h.008v.008h-.008v-.008Zm2.25-4.5h.008v.008H16.5v-.008Zm0 2.25h.008v.008H16.5V15Z"
+        ></path>
+      </symbol>
+      <symbol id="ClipboardDocumentCheck" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M11.35 3.836c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m8.9-4.414c.376.023.75.05 1.124.08 1.131.094 1.976 1.057 1.976 2.192V16.5A2.25 2.25 0 0 1 18 18.75h-2.25m-7.5-10.5H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V18.75m-7.5-10.5h6.375c.621 0 1.125.504 1.125 1.125v9.375m-8.25-3 1.5 1.5 3-3.75"
+        ></path>
+      </symbol>
+      <symbol id="ChartBar" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"
+        ></path>
+      </symbol>
+      <symbol id="ArrowLeft" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"
+        ></path>
+      </symbol>
+      <symbol id="Calendar" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"
+        ></path>
+      </symbol>
+      <symbol id="Printer" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z"
+        ></path>
+      </symbol>
+      <symbol id="TableCells" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 0 1-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0 1 12 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125m19.5 0v1.5c0 .621-.504 1.125-1.125 1.125M2.25 5.625v1.5c0 .621.504 1.125 1.125 1.125m0 0h17.25m-17.25 0h7.5c.621 0 1.125.504 1.125 1.125M3.375 8.25c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m17.25-3.75h-7.5c-.621 0-1.125.504-1.125 1.125m8.625-1.125c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M12 10.875v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125M13.125 12h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125M20.625 12c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5M12 14.625v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 14.625c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m0 1.5v-1.5m0 0c0-.621.504-1.125 1.125-1.125m0 0h7.5"
+        ></path>
+      </symbol>
+      <symbol id="Users" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"
+        ></path>
+      </symbol>
+      <symbol id="ChevronDown" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"></path>
+      </symbol>
+      <symbol id="XMark" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"></path>
+      </symbol>
+      <symbol id="Envelope" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75"
+        ></path>
+      </symbol>
+      <symbol id="Square2Stack" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M16.5 8.25V6a2.25 2.25 0 0 0-2.25-2.25H6A2.25 2.25 0 0 0 3.75 6v8.25A2.25 2.25 0 0 0 6 16.5h2.25m8.25-8.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-7.5A2.25 2.25 0 0 1 8.25 18v-1.5m8.25-8.25h-6a2.25 2.25 0 0 0-2.25 2.25v6"
+        ></path>
+      </symbol>
+      <symbol id="Phone" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 0 0 2.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 0 1-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 0 0-1.091-.852H4.5A2.25 2.25 0 0 0 2.25 4.5v2.25Z"
+        ></path>
+      </symbol>
+    </svg>
+    <header>
+      <div class="wrap row between">
+        <div class="row">
+          <div class="brand">
+            <span class="logo"
+              ><svg
+                aria-hidden="true"
+                viewBox="2 2 28 28"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <!-- Timmie: a smiling stopwatch -->
+                <g
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <circle cx="16" cy="18" r="10" />
+                  <path d="M16 8V5.5M13.5 4.5h5" />
+                  <path d="M11.8 20.6Q16 24.6 20.2 20.6" stroke-width="2.4" />
+                </g>
+                <circle cx="12.6" cy="16.2" r="1.7" fill="currentColor" />
+                <circle cx="19.4" cy="16.2" r="1.7" fill="currentColor" />
+              </svg> </span
+            >Timmie
+          </div>
+          <nav class="row" aria-label="Navigation preview">
+            <span
+              ><svg aria-hidden="true"><use href="#Clock" /></svg>Time</span
+            ><span class="current"
+              ><svg aria-hidden="true"><use href="#Folder" /></svg>Projects</span
+            ><span
+              ><svg aria-hidden="true"><use href="#UserGroup" /></svg>Team</span
+            ><span
+              ><svg aria-hidden="true"><use href="#CalendarDays" /></svg>Plan</span
+            ><span
+              ><svg aria-hidden="true"><use href="#ClipboardDocumentCheck" /></svg>Approvals</span
+            ><span
+              ><svg aria-hidden="true"><use href="#ChartBar" /></svg>Reports</span
+            >
+          </nav>
+        </div>
+        <label class="row"
+          ><span>Preview</span>
+          <select id="scenario" aria-label="Contact scenario">
+            <option value="vacancy">Billing unassigned</option>
+            <option value="direct">Separate contacts</option>
+            <option value="shared">Shared contact</option>
+            <option value="partner">Partner billing</option>
+            <option value="empty">Unassigned</option>
+            <option value="legacy">Current API</option>
+          </select></label
+        >
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="row between back muted">
+        <span class="row"
+          ><svg aria-hidden="true"><use href="#ArrowLeft" /></svg> Back to Projects</span
+        >
+        <div id="variants" role="group" aria-label="Preview layout">
+          <button data-layout="a" aria-pressed="true">A · Compact</button>
+          <button data-layout="b" aria-pressed="false">B · Role headers</button>
+          <button data-layout="c" aria-pressed="false">C · Profiles</button>
+        </div>
+      </div>
+      <section class="row title between" aria-label="Project overview">
+        <div class="project">
+          <div class="row">
+            <code>DEMO-104</code><span class="tag">active</span
+            ><span class="tag fixed">Fixed Price</span>
+          </div>
+          <h1>Customer portal rollout</h1>
+          <button
+            id="company-open"
+            aria-haspopup="dialog"
+            aria-controls="company"
+            title="View company card"
+          >
+            <svg aria-hidden="true"><use href="#BuildingOffice" /></svg><span>Contoso Ltd</span
+            ><svg aria-hidden="true"><use href="#ChevronDown" /></svg>
+          </button>
+          <div class="row dates muted">
+            <span class="row"
+              ><svg aria-hidden="true"><use href="#Calendar" /></svg> Start: 2 Nov 2026</span
+            ><span class="row"
+              ><svg aria-hidden="true"><use href="#Calendar" /></svg> End: 29 Jan 2027</span
+            >
+          </div>
+        </div>
+        <div class="row actions">
+          <button class="action print" onclick="window.print()">
+            <svg aria-hidden="true"><use href="#Printer" /></svg> Print
+          </button>
+          <button class="action" id="fields">
+            <svg aria-hidden="true"><use href="#TableCells" /></svg> View BC fields
+          </button>
+        </div>
+      </section>
+      <section data-layout="a" class="contacts" aria-labelledby="heading">
+        <div class="row between">
+          <h2 class="row" id="heading">
+            <svg aria-hidden="true"><use href="#Users" /></svg> Project contacts
+            <span id="count"></span>
+          </h2>
+          <button
+            id="toggle"
+            aria-controls="contacts-body"
+            aria-expanded="true"
+            aria-label="Toggle project contacts"
+          >
+            <svg aria-hidden="true"><use href="#ChevronDown" /></svg>
+          </button>
+        </div>
+        <div id="contacts-body">
+          <div id="people" class="people"></div>
+        </div>
+      </section>
+      <section class="metrics" aria-label="Project time and financials">
+        <div class="metric" style="color: #60a5fa">
+          <svg aria-hidden="true"><use href="#CalendarDays" /></svg>
+          <div>Estimate<strong>20 days</strong><small>Quoted on Billable lines</small></div>
+        </div>
+        <div class="metric" style="color: var(--green)">
+          <svg aria-hidden="true"><use href="#Clock" /></svg>
+          <div>
+            Time Spent<strong>12 days</strong><small>60% of the estimate</small>
+            <div class="bar"></div>
+            <small>10 posted · 2 approved</small>
+          </div>
+        </div>
+        <div class="metric" style="color: #cbd5e1">
+          <svg aria-hidden="true"><use href="#CalendarDays" /></svg>
+          <div>Planned<strong>7 days</strong><small>Still to do, from next week</small></div>
+        </div>
+        <div class="metric" style="color: #4ade80">
+          <svg aria-hidden="true"><use href="#Clock" /></svg>
+          <div>
+            Forecast<strong>19 days</strong
+            ><small style="color: #4ade80">1 day under estimate</small>
+          </div>
+        </div>
+        <div class="metric" style="color: #fbbf24">
+          <svg aria-hidden="true"><use href="#Banknotes" /></svg>
+          <div>Budget Cost<strong aria-hidden="true">•••••</strong><small>Hidden</small></div>
+        </div>
+        <div class="metric" style="color: #fbbf24">
+          <svg aria-hidden="true"><use href="#Banknotes" /></svg>
+          <div>Actual Cost<strong aria-hidden="true">•••••</strong><small>Hidden</small></div>
+        </div>
+        <div class="metric" style="color: #60a5fa">
+          <svg aria-hidden="true"><use href="#CurrencyPound" /></svg>
+          <div>Billable Price<strong aria-hidden="true">•••••</strong><small>Hidden</small></div>
+        </div>
+        <div class="metric" style="color: #4ade80">
+          <svg aria-hidden="true"><use href="#CurrencyPound" /></svg>
+          <div>Invoiced Price<strong aria-hidden="true">•••••</strong><small>Hidden</small></div>
+        </div>
+      </section>
+      <footer>
+        Project page preview · Fictional contacts and profile links · No connection to Business
+        Central
+      </footer>
+    </main>
+    <dialog id="company" closedby="any" aria-labelledby="company-name">
+      <article class="company-card">
+        <div class="row between company-toolbar">
+          <span class="row"
+            ><svg aria-hidden="true"><use href="#BuildingOffice" /></svg> Company card</span
+          >
+          <div class="row">
+            <button
+              id="edit-company"
+              class="icon-button"
+              aria-label="Edit company"
+              title="Edit company"
+            >
+              <svg aria-hidden="true"><use href="#Pencil" /></svg>
+            </button>
+            <button
+              class="icon-button"
+              aria-label="Close company card"
+              onclick="this.closest('dialog').close()"
+            >
+              <svg aria-hidden="true"><use href="#XMark" /></svg>
+            </button>
+          </div>
+        </div>
+        <div class="row company-head">
+          <span class="company-mark"
+            ><svg aria-hidden="true"><use href="#BuildingOffice" /></svg
+          ></span>
+          <div>
+            <h2 id="company-name"></h2>
+            <small id="company-numbers"></small>
+          </div>
+        </div>
+        <dl class="company-fields"></dl>
+        <div class="company-foot">
+          <span class="row people-total"
+            ><svg aria-hidden="true"><use href="#Users" /></svg
+            ><span id="company-count"></span></span
+          ><span class="muted">Business Central · Company contact</span>
+        </div>
+        <form id="company-form" hidden autocomplete="off">
+          <label>Address<input name="address" /></label>
+          <label>Phone<input type="tel" name="phone" /></label>
+          <label>Email<input type="email" name="email" /></label>
+          <label
+            >Website<input type="url" name="website" placeholder="https://example.com"
+          /></label>
+          <p>Changes only affect the preview. Reload to reset.</p>
+          <div>
+            <button type="button" id="company-cancel">Cancel</button
+            ><button class="save">Save changes</button>
+          </div>
+        </form>
+      </article>
+    </dialog>
+    <dialog id="mapping" aria-labelledby="mapping-title">
+      <div class="row between">
+        <h2 id="mapping-title">Business Central fields</h2>
+        <button aria-label="Close" onclick="this.closest('dialog').close()">
+          <svg aria-hidden="true"><use href="#XMark" /></svg>
+        </button>
+      </div>
+      <p id="explanation"></p>
+      <dl id="values"></dl>
+    </dialog>
+    <dialog id="picker" aria-labelledby="picker-title" closedby="any">
+      <div class="row between">
+        <h2 id="picker-title"></h2>
+        <button
+          class="icon-button"
+          aria-label="Close picker"
+          onclick="this.closest('dialog').close()"
+        >
+          <svg aria-hidden="true"><use href="#XMark" /></svg>
+        </button>
+      </div>
+      <label
+        >Search by name, company or email<input
+          id="search"
+          type="search"
+          placeholder="Search contacts"
+          autocomplete="off"
+      /></label>
+      <div id="results" aria-live="polite"></div>
+      <button id="new-person">
+        <svg aria-hidden="true"><use href="#UserPlus" /></svg>Add new contact
+      </button>
+      <p>Preview only. Assignments reset on reload.</p>
+    </dialog>
+    <dialog id="contact" aria-labelledby="contact-name" closedby="any">
+      <div class="row identity">
+        <span class="avatar" id="contact-initials" aria-hidden="true"></span>
+        <div>
+          <div class="role" id="contact-role"></div>
+          <h2 id="contact-name"></h2>
+          <div class="muted" id="contact-summary"></div>
+        </div>
+        <button
+          id="edit-contact"
+          class="icon-button"
+          aria-label="Edit contact"
+          title="Edit contact"
+        >
+          <svg aria-hidden="true"><use href="#Pencil" /></svg>
+        </button>
+        <button
+          class="icon-button"
+          aria-label="Close contact card"
+          onclick="this.closest('dialog').close()"
+        >
+          <svg aria-hidden="true"><use href="#XMark" /></svg>
+        </button>
+      </div>
+      <dl id="details"></dl>
+      <div class="row" id="role-actions">
+        <button id="change-person">Change contact</button>
+        <button id="clear-person">Unassign</button>
+      </div>
+      <form id="edit-form" hidden autocomplete="off">
+        <div id="form-fields"></div>
+        <p>Changes apply to this person across the preview. Reload to reset.</p>
+        <div class="row form-actions">
+          <button type="button" id="cancel">Cancel</button>
+          <button class="save">Save changes</button>
+        </div>
+      </form>
+      <div id="notice" role="status"></div>
+    </dialog>
+    <script>
+      const byId = (id) => document.getElementById(id);
+      const client = {
+        name: 'Maya Chen',
+        org: 'Contoso Ltd',
+        email: 'maya.chen@contoso.example',
+        phone: '020 7946 0132',
+        sharedPhone: true,
+        jobTitle: 'Head of Digital',
+        office: 'London',
+        website: 'https://linkedin.com/in/timmie-demo-mc',
+        lastInteraction: '14 Dec 2026',
+      };
+      const billing = {
+        name: 'Daniel Reed',
+        org: 'Contoso Ltd',
+        email: 'daniel.reed@contoso.example',
+        phone: '020 7946 0132',
+        sharedPhone: true,
+        jobTitle: 'Finance Manager',
+        office: 'London',
+        website: 'https://contoso.example',
+      };
+      const manager = {
+        name: 'Alex Morgan',
+        org: 'CRONUS UK Ltd.',
+        email: 'alex.morgan@cronus.example',
+        phone: '020 7946 0160',
+        jobTitle: 'Delivery Lead',
+        office: 'Manchester',
+        website: 'https://www.linkedin.com/in/timmie-demo-alex-morgan',
+      };
+      const partner = {
+        name: 'Nina Shah',
+        org: 'Contoso Partners',
+        email: 'nina.shah@partner.example',
+        phone: '020 7946 0187',
+        office: 'Bristol',
+        website: 'https://www.linkedin.com/in/timmie-demo-nina-shah',
+      };
+      const resource = {
+        ...manager,
+        name: 'Robin Hill',
+        email: 'robin.hill@cronus.example',
+        jobTitle: 'Delivery Director',
+        phone: '020 7946 0161',
+        website: '',
+      };
+      const site = {
+        ...billing,
+        name: 'Jamie Park',
+        email: 'jamie.park@contoso.example',
+        jobTitle: 'Facilities Lead',
+      };
+      const colours = [
+        ['#93c5fd', '#233f62'],
+        ['#d8b4fe', '#41325e'],
+        ['#bef866', '#334633'],
+      ];
+      const examples = {
+        vacancy: [client, null, manager],
+        direct: [client, billing, manager],
+        shared: [client, client, manager],
+        partner: [client, partner, manager],
+        empty: [null, null, null],
+        legacy: [null, null, null],
+      };
+      const roles = ['Client contact', 'Billing contact', 'Project manager'];
+      const roleIcons = ['BuildingOffice', 'Banknotes', 'Briefcase'];
+      const directory = [client, billing, site, partner];
+      const fields = [
+        ['name', 'Name', 'text'],
+        ['org', 'Company', 'text'],
+        ['jobTitle', 'Job title', 'text'],
+        ['office', 'City', 'text'],
+        ['email', 'Email', 'email'],
+        ['phone', 'Phone', 'tel'],
+        ['mobile', 'Mobile', 'tel'],
+        ['website', 'Website or LinkedIn', 'url'],
+      ];
+      const project = () => examples[byId('scenario').value];
+      const initials = (person) =>
+        person.name
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((word) => word[0])
+          .join('')
+          .toUpperCase();
+      function node(tag, cls = '', text = '') {
+        const element = document.createElement(tag);
+        element.className = cls;
+        element.textContent = text;
+        return element;
+      }
+      function icon(name) {
+        const box = node('span');
+        box.innerHTML = '<svg aria-hidden="true"><use href="#' + name + '"/></svg>';
+        return box.firstChild;
+      }
+      function tint(element, i) {
+        element.style.setProperty('--ink', colours[i][0]);
+        element.style.setProperty('--tint', colours[i][1]);
+      }
+      function action(label, cls, handler) {
+        const button = node('button', cls);
+        button.type = 'button';
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        button.onclick = handler;
+        return button;
+      }
+      function link(text, href, cls = '') {
+        const anchor = node('a', cls, text);
+        anchor.href = href;
+        if (href.startsWith('https://')) {
+          anchor.target = '_blank';
+          anchor.rel = 'noopener noreferrer';
+        }
+        return anchor;
+      }
+      function emailLink(person) {
+        const anchor = link(person.email, 'mailto:' + person.email, 'mail');
+        anchor.setAttribute('aria-label', 'Email ' + person.name + ' at ' + person.email);
+        return anchor;
+      }
+      function teamsLink(person) {
+        const chat = link(
+          'Teams',
+          'https://teams.microsoft.com/l/chat/0/0?users=' + encodeURIComponent(person.email),
+          'teams'
+        );
+        chat.title = 'Chat with ' + person.name + ' in Microsoft Teams';
+        chat.setAttribute('aria-label', chat.title);
+        chat.prepend(icon('ChatBubbleLeftRight'));
+        return chat;
+      }
+      function roleBox(person, index, unavailable) {
+        const role = roles[index];
+        const entry = node('article', 'entry');
+        entry.setAttribute('aria-label', role);
+        tint(entry, index);
+        const heading = node('h3', 'row role', role);
+        heading.prepend(icon(roleIcons[index]));
+        entry.append(heading);
+        const avatar = node('span', 'avatar', person ? initials(person) : '');
+        avatar.setAttribute('aria-hidden', 'true');
+        if (!person) {
+          entry.classList.add('vacant');
+          avatar.append(icon(unavailable ? 'UserCircle' : 'UserPlus'));
+          entry.append(avatar);
+          if (unavailable) {
+            entry.append(node('span', 'unavailable', 'Unavailable in this API'));
+          } else {
+            const add = action('Assign contact for ' + role.toLowerCase(), 'assign', () =>
+              choose(index)
+            );
+            add.append(icon('Plus'), 'Assign contact');
+            entry.append(add);
+          }
+          return entry;
+        }
+        const button = action('View ' + person.name, 'person', () => openContact(index));
+        const who = node('span', 'who');
+        who.append(node('span', 'name', person.name), node('span', 'sub', person.org));
+        button.append(avatar, who);
+        const pencil =
+          index === 2
+            ? action('Change project manager', 'edit-person', () => choose(index))
+            : action('Edit ' + person.name, 'edit-person', () => openContact(index, true));
+        pencil.append(icon('Pencil'));
+        const quick = node('div', 'row quick');
+        const mail = emailLink(person);
+        mail.prepend(icon('Envelope'));
+        quick.append(mail, teamsLink(person));
+        entry.append(button, pencil, quick);
+        return entry;
+      }
+      function render() {
+        const assignments = project();
+        const unavailable = assignments === examples.legacy;
+        byId('count').hidden = unavailable;
+        byId('count').textContent = assignments.filter(Boolean).length + ' of 3';
+        byId('people').replaceChildren(
+          ...assignments.map((person, index) => roleBox(person, index, unavailable))
+        );
+        byId('explanation').textContent = unavailable
+          ? 'The current projects API omits these contact fields.'
+          : 'The three roles shown for this project map to these BC fields.';
+        byId('values').replaceChildren(
+          ...['Sell-to Contact', 'Bill-to Contact', 'Project Manager'].map((field, index) => {
+            const row = node('div');
+            row.append(
+              node('dt', '', field),
+              node('dd', '', unavailable ? 'Unavailable' : assignments[index]?.name || 'Unassigned')
+            );
+            return row;
+          })
+        );
+      }
+      function choose(index) {
+        const picker = byId('picker');
+        const search = byId('search');
+        const internal = index === 2;
+        const organisation =
+          index === 1 && project() === examples.partner ? partner.org : client.org;
+        const choices = internal
+          ? [manager, resource]
+          : directory.filter((person) => person.org === organisation);
+        byId('picker-title').textContent = 'Assign ' + roles[index].toLowerCase();
+        search.value = '';
+        search.placeholder = internal ? 'Search internal staff' : 'Search contacts';
+        function refresh() {
+          const query = search.value.trim().toLowerCase();
+          const results = choices.filter((person) =>
+            [person.name, person.org, person.email].some((field) =>
+              field.toLowerCase().includes(query)
+            )
+          );
+          const list = byId('results');
+          list.replaceChildren();
+          for (const person of results) {
+            const option = action(
+              'Assign ' + person.name + ' · ' + person.org + ' · ' + person.email,
+              '',
+              () => {
+                project()[index] = person;
+                picker.close();
+                render();
+                focusRole(index);
+              }
+            );
+            const label = node('span', '', person.name);
+            label.append(node('small', '', person.org + ' · ' + person.email));
+            option.append(label);
+            list.append(option);
+          }
+          if (!results.length) list.append(node('p', '', 'No matches'));
+        }
+        search.oninput = refresh;
+        byId('new-person').hidden = internal;
+        byId('new-person').onclick = () => {
+          picker.close();
+          openContact(index, true, { name: '', org: organisation });
+        };
+        refresh();
+        picker.showModal();
+        search.focus();
+      }
+      const card = byId('contact');
+      const form = byId('edit-form');
+      function focusRole(index) {
+        byId('people').children[index].querySelector('button')?.focus();
+      }
+      function validateField(input, value) {
+        if (input.required && !value) return 'Enter a value.';
+        if (!value) return '';
+        if (
+          input.type === 'tel' &&
+          (!/^\+?[0-9 ()-]+$/.test(value) || value.replace(/\D/g, '').length < 7)
+        )
+          return 'Enter a valid phone number.';
+        if (input.type === 'url') {
+          try {
+            const url = new URL(value);
+            if (url.protocol !== 'https:' || url.username || url.password)
+              return 'Use an HTTPS address.';
+          } catch {
+            return 'Enter a valid URL.';
+          }
+        }
+        return '';
+      }
+      function openContact(index, editing = false, created = null) {
+        const person = created || project()[index];
+        const internal = index === 2;
+        const rolesBar = byId('role-actions');
+        byId('change-person').textContent = internal ? 'Change project manager' : 'Change contact';
+        byId('change-person').onclick = () => {
+          card.onclose = null;
+          card.close();
+          choose(index);
+        };
+        byId('clear-person').onclick = () => {
+          project()[index] = null;
+          card.close();
+          render();
+        };
+        let isNew = !!created;
+        tint(card, index);
+        byId('contact-role').textContent = roles[index];
+        byId('notice').textContent = '';
+        function view() {
+          form.hidden = true;
+          byId('details').hidden = false;
+          byId('edit-contact').hidden = internal;
+          rolesBar.hidden = false;
+          card.setAttribute('closedby', 'any');
+          byId('contact-initials').textContent = initials(person);
+          byId('contact-name').textContent = person.name;
+          byId('contact-summary').textContent = [person.jobTitle, person.org]
+            .filter(Boolean)
+            .join(' · ');
+          const details = byId('details');
+          details.replaceChildren();
+          for (const [key, label, type] of [
+            ...fields.slice(3),
+            ...(internal ? [] : [['lastInteraction', 'Last BC interaction', 'date']]),
+          ]) {
+            const row = node('div');
+            const value = person[key];
+            if (internal && (!value || key === 'website')) continue;
+            const data = node('dd');
+            if (!value && type !== 'date') {
+              const missing = action('Not set. Edit ' + label, 'missing', () => edit(key));
+              missing.textContent = 'Not set';
+              data.append(missing);
+            } else if (type === 'url') {
+              data.append(link(value.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), value));
+            } else if (type === 'tel') {
+              data.append(link(value, 'tel:' + value.replace(/[^+0-9]/g, '')));
+            } else if (type === 'email') {
+              data.className = 'row';
+              const copy = action('Copy email', 'icon-button', async () => {
+                try {
+                  await navigator.clipboard.writeText(value);
+                  byId('notice').textContent = 'Email copied';
+                } catch {
+                  window.getSelection().selectAllChildren(data.firstChild);
+                  byId('notice').textContent = 'Email selected for copying';
+                }
+              });
+              copy.append(icon('Square2Stack'));
+              data.append(emailLink(person), copy);
+            } else data.textContent = value || 'None recorded';
+            row.append(
+              node(
+                'dt',
+                '',
+                key === 'phone' && person.sharedPhone
+                  ? 'Company phone'
+                  : key === 'website' && value
+                    ? /^(https:\/\/)([a-z]+\.)?linkedin\.com\/in\//i.test(value)
+                      ? 'LinkedIn'
+                      : 'Website'
+                    : label
+              ),
+              data
+            );
+            details.append(row);
+          }
+        }
+        function edit(focus = 'name') {
+          form.hidden = false;
+          card.setAttribute('closedby', 'closerequest');
+          rolesBar.hidden = true;
+          byId('details').hidden = true;
+          byId('edit-contact').hidden = true;
+          byId('contact-initials').textContent = isNew ? '+' : initials(person);
+          byId('contact-name').textContent = isNew ? 'New contact' : 'Edit contact';
+          byId('contact-summary').textContent = '';
+          byId('notice').textContent = '';
+          byId('form-fields').replaceChildren();
+          for (const [key, label, type] of fields) {
+            const wrapper = node('label', ['email', 'url'].includes(type) ? 'wide' : '', label);
+            const input = node('input');
+            input.type = type;
+            input.name = key;
+            input.value = person[key] || '';
+            input.required = ['name', 'email'].includes(key);
+            input.readOnly = key === 'org';
+            input.maxLength = {
+              name: 100,
+              org: 100,
+              jobTitle: 30,
+              office: 30,
+              email: 80,
+              phone: 30,
+              mobile: 30,
+              website: 255,
+            }[key];
+            input.placeholder = type === 'url' ? 'https://example.com' : 'Optional';
+            if (input.required) input.placeholder = 'Required';
+            input.oninput = () => input.setCustomValidity('');
+            wrapper.append(input);
+            byId('form-fields').append(wrapper);
+          }
+          form.querySelector('.save').textContent = isNew ? 'Add and assign' : 'Save changes';
+          form.elements.namedItem(focus).focus();
+        }
+        byId('cancel').onclick = () => {
+          if (isNew) card.close();
+          else {
+            view();
+            byId('edit-contact').focus();
+          }
+        };
+        byId('edit-contact').onclick = () => edit();
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          const values = {};
+          for (const [key, label, type] of fields) {
+            const input = form.elements.namedItem(key);
+            const value = input.value.trim();
+            const error = validateField(input, value);
+            if (error) {
+              input.setCustomValidity(error);
+              input.reportValidity();
+              return;
+            }
+            values[key] = value;
+          }
+          if (person.phone !== values.phone) person.sharedPhone = false;
+          Object.assign(person, values);
+          if (isNew) {
+            directory.push(person);
+            project()[index] = person;
+            isNew = false;
+          }
+          render();
+          view();
+          byId('notice').textContent = 'Saved in this preview.';
+          byId('edit-contact').focus();
+        };
+        card.onclose = () => focusRole(index);
+        if (editing) edit();
+        else view();
+        card.showModal();
+        if (editing) form.elements.namedItem('name').focus();
+      }
+      byId('scenario').onchange = render;
+      byId('toggle').onclick = () => {
+        const body = byId('contacts-body');
+        body.hidden = !body.hidden;
+        byId('toggle').setAttribute('aria-expanded', String(!body.hidden));
+      };
+      byId('fields').onclick = () => byId('mapping').showModal();
+      for (const button of byId('variants').children) {
+        button.onclick = () => {
+          document.querySelector('.contacts').dataset.layout = button.dataset.layout;
+          for (const option of byId('variants').children)
+            option.setAttribute('aria-pressed', String(option === button));
+        };
+      }
+      render();
+      const companyData = {
+        name: 'Contoso Ltd',
+        customer: 'C-DEMO',
+        contact: 'CT-DEMO',
+        address: '12 Example Street, London, UK',
+        phone: '+44 20 7946 0132',
+        email: 'hello@contoso.example',
+        website: 'https://contoso.example',
+        last: '14 Dec 2026',
+      };
+      const companyCard = byId('company');
+      const companyForm = byId('company-form');
+      function companyView(data) {
+        byId('company-name').textContent = data.name;
+        byId('company-numbers').textContent =
+          'Customer ' + data.customer + ' · Contact ' + data.contact;
+        const count = directory.filter((person) => person.org === data.name).length;
+        byId('company-count').textContent = count + ' linked contacts';
+        companyCard.setAttribute('closedby', 'any');
+        const list = companyCard.querySelector('.company-fields');
+        list.replaceChildren();
+        for (const [key, label] of [
+          ['address', 'Address'],
+          ['phone', 'Phone'],
+          ['email', 'Email'],
+          ['website', 'Website'],
+          ['last', 'Last interaction'],
+        ]) {
+          const row = node('div');
+          const value = data[key];
+          const content = node('dd');
+          if (!value) {
+            const empty = action('Not set. Edit ' + label.toLowerCase(), 'missing', () =>
+              companyEdit(key)
+            );
+            empty.textContent = 'Not set';
+            content.append(empty);
+          } else if (key === 'phone')
+            content.append(link(value, 'tel:' + value.replace(/[^+0-9]/g, '')));
+          else if (key === 'email') content.append(link(value, 'mailto:' + value));
+          else if (key === 'website')
+            content.append(link(value.replace(/^https?:\/\//, ''), value));
+          else content.textContent = value;
+          row.append(node('dt', '', label), content);
+          list.append(row);
+        }
+        companyForm.hidden = true;
+        list.hidden = false;
+        byId('edit-company').hidden = false;
+        companyCard.querySelector('.company-foot').hidden = false;
+      }
+      function companyEdit(key = 'address') {
+        for (const input of companyForm.querySelectorAll('input')) {
+          input.value = companyData[input.name] || '';
+          input.setCustomValidity('');
+          input.oninput = () => input.setCustomValidity('');
+        }
+        companyForm.hidden = false;
+        companyCard.setAttribute('closedby', 'closerequest');
+        companyCard.querySelector('.company-fields').hidden = true;
+        companyCard.querySelector('.company-foot').hidden = true;
+        byId('edit-company').hidden = true;
+        companyForm.elements.namedItem(key).focus();
+      }
+      companyForm.onsubmit = (event) => {
+        event.preventDefault();
+        const updates = {};
+        for (const input of companyForm.querySelectorAll('input')) {
+          const value = input.value.trim();
+          const error = validateField(input, value);
+          if (error) {
+            input.setCustomValidity(error);
+            input.reportValidity();
+            return;
+          }
+          updates[input.name] = value;
+        }
+        if (companyData.phone !== updates.phone) {
+          for (const person of directory) {
+            if (person.org === companyData.name && person.sharedPhone) person.phone = updates.phone;
+          }
+        }
+        Object.assign(companyData, updates);
+        companyView(companyData);
+        byId('edit-company').focus();
+      };
+      byId('company-open').onclick = () => {
+        companyView(companyData);
+        companyCard.showModal();
+      };
+      byId('edit-company').onclick = () => companyEdit();
+      byId('company-cancel').onclick = () => {
+        companyView(companyData);
+        byId('edit-company').focus();
+      };
+    </script>
+  </body>
+</html>

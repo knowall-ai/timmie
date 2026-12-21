@@ -1233,12 +1233,14 @@ function ProgressLineChart({
               <>
                 {split && (
                   <polygon
+                    data-testid="spend-agent-band"
                     points={[...agentEdge, ...baseEdge].join(' ')}
                     fill="currentColor"
                     className="text-purple-400/45"
                   />
                 )}
                 <polygon
+                  data-testid="spend-people-band"
                   points={[...totalEdge, ...(split ? [...agentEdge].reverse() : baseEdge)].join(
                     ' '
                   )}
@@ -1450,7 +1452,7 @@ function ProgressLineChart({
               <span>On track</span>
             </div>
           )}
-          {hasForecast && (
+          {showBudget && budgetValue > 0 && hasForecast && (
             <div className="flex items-center gap-1">
               <span className="inline-block w-4 border-t-2 border-dashed border-sky-400" />
               <span>Forecast ({formatValue(forecastAtCompletion)} at completion)</span>

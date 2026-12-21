@@ -35,13 +35,21 @@ const weeklyData = [3, 2, 1, 0].map((weeksAgo, i) => ({
   cumulative: 8 * (i + 1),
 }));
 
-function setup(hiddenKpis: string[], startDate?: string, withAgents = false) {
+function setup(hiddenKpis: string[], startDate?: string, withAgents = false, withPlan = false) {
   useProjectDetailsStore.setState({
-    project: { id: 'p1', number: 'PR001', name: 'Contoso Website', isInternal: false, startDate },
+    project: {
+      id: 'p1',
+      number: 'PR001',
+      name: 'Contoso Website',
+      isInternal: false,
+      startDate,
+      endDate: withPlan ? format(subWeeks(new Date(), -1), 'yyyy-MM-dd') : undefined,
+    },
     analytics: {
-      weeklyData: withAgents
-        ? weeklyData.map((w, i) => ({ ...w, agentHours: i === 0 ? 4 : 0 }))
-        : weeklyData,
+      weeklyData: [
+        ...weeklyData.map((w, i) => ({ ...w, agentHours: withAgents && i === 0 ? 4 : 0 })),
+        ...(withPlan ? [{ week: isoWeek(-1), hours: 0, plannedHours: 8, cumulative: 32 }] : []),
+      ],
       hoursSpent: 32,
       hoursPlanned: 80,
       estimateHours: 80,
@@ -70,9 +78,9 @@ describe('Spend vs Budget chart with hidden figures', () => {
     setup([], undefined, true);
     expect(screen.getByText('Agents')).toBeTruthy();
     expect(screen.getByText('People')).toBeTruthy();
-    const bands = document.querySelectorAll('polygon');
-    expect(bands.length).toBe(2);
-    const edge = bands[0]
+    expect(screen.getByTestId('spend-people-band')).toBeInTheDocument();
+    const edge = screen
+      .getByTestId('spend-agent-band')
       .getAttribute('points')!
       .split(' ')
       .slice(-6, -2)
@@ -82,10 +90,21 @@ describe('Spend vs Budget chart with hidden figures', () => {
     chooseUnit('£');
     expect(screen.getByText('Agents')).toBeTruthy();
   });
+
+  it('shows agent effort without budget legend entries when Estimate is hidden', () => {
+    setup(['Estimate'], format(subWeeks(new Date(), 3), 'yyyy-MM-dd'), true, true);
+    expect(screen.getByText('Agents')).toBeInTheDocument();
+    expect(screen.queryByText('Estimate')).toBeNull();
+    expect(screen.queryByText('On track')).toBeNull();
+    expect(screen.queryByText(/at completion/)).toBeNull();
+    expect(screen.queryByText(/Budget:/)).toBeNull();
+  });
+
   it('hides agent details with actual effort', () => {
     setup(['Time Spent'], undefined, true);
     expect(screen.queryByText('Agents')).toBeNull();
-    expect(document.querySelectorAll('polygon')).toHaveLength(0);
+    expect(screen.queryByTestId('spend-agent-band')).toBeNull();
+    expect(screen.queryByTestId('spend-people-band')).toBeNull();
   });
 
   it('draws the £ chart when Billable Price is visible', () => {
