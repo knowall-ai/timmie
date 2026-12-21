@@ -209,29 +209,30 @@ A release is a pull request that bumps the version. A maintainer merging it is t
 
 [source,bash]
 ----
-# 1. Branch from an up-to-date main, named release/v<new version>.
-git switch main && git pull --ff-only
-git switch -c release/v1.2.1
-
-# 2. Bump the version in package.json only (no commit, no tag).
-npm version patch --no-git-tag-version   # or minor / major
-
-# 3. Commit with exactly this message and push the branch.
-git commit -am "chore: release v1.2.1"
-git push -u origin release/v1.2.1
-
-# 4. Open the PR. The title must be exactly "chore: release v1.2.1", and
-#    PR Lint needs a body with a "## Test plan" section.
-gh pr create --title "chore: release v1.2.1" --body "Bumps the version in package.json to 1.2.1. Merging this PR tags v1.2.1 and deploys it to production.
+set -e
+git switch main
+git pull --ff-only
+test -z "$(git status --porcelain)" || exit 1
+npm version patch --no-git-tag-version  # or minor / major
+version=$(node -p "require('./package.json').version")
+branch="release/v$version"
+title="chore: release v$version"
+git switch -c "$branch"
+git add package.json
+git commit -m "$title"
+git push -u origin "$branch"
+gh pr create --base main --title "$title" --body "Bumps the version in package.json to $version.
 
 ## Test plan
 
-N/A — version bump only; the merge tags and deploys v1.2.1."
+N/A — version bump only. Merging tags and deploys v$version."
 ----
 
 Then a maintainer reviews and merges the PR. Don't tag anything yourself.
 
 === What happens when it merges
+
+The example below uses version `1.2.1`.
 
 `.github/workflows/release.yml` (*Release* in the Actions tab) runs on every push to `main`. Its check job ends with a `No release: <reason>` line, and nothing else runs, unless the push is a release:
 
@@ -243,7 +244,7 @@ For a release, the run fails (red, with the reason) unless all of these hold too
 
 . The PR was merged by someone with the maintain or admin role, and whoever started the run (by merging, re-running or dispatching it) has one of those roles too.
 . No newer release tag exists on `main` with a matching package version.
-. The tag `v1.2.1` doesn't exist yet, or is already on the merge commit. A tag on another commit is never moved.
+. The tag `v1.2.1` doesn't exist yet, or is a lightweight tag pointing directly at the merge commit. An annotated tag fails this check even when it resolves to that commit. A tag on another commit is never moved.
 
 Then the run creates the tag `v1.2.1` on the merge commit and deploys that commit. Just before deploying, the deploy job checks again: the tag is on exactly that commit and is the newest release tag on `main`, `main` contains the commit and is still at that version, and whoever started that attempt has the maintain or admin role. So two releases merged close together never deploy out of order, and re-running an old release never rolls production back.
 
@@ -253,7 +254,7 @@ Deploys never overlap (the deploy job's concurrency group). If one release's dep
 
 A maintainer or admin can redeploy the release `main` is on now. Either way it's re-checked as above, so nothing older can be deployed this way.
 
-* *Re-run the release's run*: open its *Release* run in the Actions tab and choose *Re-run failed jobs* (only the failed deploy runs again) or *Re-run all jobs* (the check runs again; a tag already on the commit is fine).
+* *Re-run the release's run*: open its *Release* run in the Actions tab and choose *Re-run failed jobs* (if the build artifact expired, choose *Re-run all jobs* to rebuild it) or *Re-run all jobs* (the check runs again; a tag already on the commit is fine).
 * *Run the workflow*: if the run can't be re-run (GitHub allows re-runs for 30 days), use *Release* → *Run workflow* on `main` with the version, or:
 +
 [source,bash]
@@ -263,7 +264,10 @@ gh workflow run release.yml --ref main -f version=1.2.1
 +
 It finds the merged release PR for `v1.2.1`, and checks its merge commit exactly as a merge does.
 
-If the run says another tag is in the way (a newer release on `main`, or `v1.2.1` on a different commit), check where it came from. Anyone with write access can create a `v*` tag, though it deploys nothing; only maintainers and admins can move or delete one. If it isn't a genuine release, a maintainer deletes it (`git push origin :refs/tags/v1.2.1`), then re-runs the release.
+If the run reports a blocking tag, identify the exact tag in the failed step and verify
+its target and type with `git ls-remote --tags origin`. Keep genuine release tags.
+Only after confirming the blocking tag is invalid should a maintainer remove that
+specific tag. Re-run the workflow to create a lightweight tag on the verified commit.
 
 === Who can deploy what
 

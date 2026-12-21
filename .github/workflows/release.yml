@@ -179,8 +179,15 @@ jobs:
             identical | ahead) ;;
             *) skip "the commit isn't on main" ;;
           esac
-          main_version=$(api "repos/$REPO/contents/package.json?ref=$main_sha" -H "Accept: application/vnd.github.raw" | jq -r '.version | strings') \
-            || fail "couldn't read package.json on main"
+          # A malformed response must never turn a release into a successful skip.
+          for attempt in 1 2 3; do
+            if main_version=$(api "repos/$REPO/contents/package.json?ref=$main_sha" -H "Accept: application/vnd.github.raw" | jq -er '.version | strings') &&
+              [[ "$main_version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+              break
+            fi
+            [ "$attempt" -lt 3 ] || fail "cannot read the package version on main"
+            sleep 5
+          done
           [ "$main_version" = "$version" ] || skip "main's package.json is no longer at $version (a newer release has been merged)"
 
           # 3. The commit is the merge of a PR into main from release/vX.Y.Z in
@@ -415,8 +422,15 @@ jobs:
           # main's head as a SHA, so a tag named "main" can't stand in for it.
           main_sha=$(api "repos/$REPO/git/ref/heads/main" --jq '.object.sha') || fail "couldn't read main"
           [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] || fail "couldn't read main"
-          main_version=$(api "repos/$REPO/contents/package.json?ref=$main_sha" -H "Accept: application/vnd.github.raw" | jq -r '.version | strings') \
-            || fail "couldn't read package.json on main"
+          # A malformed response must never turn a release into a successful skip.
+          for attempt in 1 2 3; do
+            if main_version=$(api "repos/$REPO/contents/package.json?ref=$main_sha" -H "Accept: application/vnd.github.raw" | jq -er '.version | strings') &&
+              [[ "$main_version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+              break
+            fi
+            [ "$attempt" -lt 3 ] || fail "cannot read the package version on main"
+            sleep 5
+          done
           [ "v$main_version" = "$TAG" ] || fail "main's package.json is no longer at $TAG, so it isn't deployed"
           status=$(api "repos/$REPO/compare/$SHA...$main_sha" --jq '.status') || fail "couldn't compare the commit with main"
           case "$status" in
