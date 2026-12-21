@@ -1,13 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MonthlyReportPage } from '@/components/reports/MonthlyReportPage';
+
+let companyVersion = 1;
+const getResources = vi.fn(async () =>
+  ['ME', 'A', 'B&C', 'PRIVATE', 'BLOCKED'].map((number) => ({
+    number,
+    name: 'Demo ' + number,
+    type: 'Person',
+    useTimeSheet: true,
+    timeSheetOwnerUserId: 'OWNER',
+    privacyBlocked: number === 'PRIVATE',
+    blocked: number === 'BLOCKED',
+  }))
+);
+vi.mock('@/services/bc/bcClient', () => ({
+  bcClient: {
+    forCurrentCompany: () => ({
+      getResources,
+      getResourceForCurrentUser: async () => ({ number: 'ME' }),
+    }),
+  },
+}));
 
 vi.mock('@/components/layout', () => ({
   Layout: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock('@/hooks', () => ({
   useCompanyPath: () => (path: string) => path,
-  useCompanyStore: () => 1,
+  useCompanyStore: () => companyVersion,
 }));
 vi.mock('@/services/auth', () => ({
   useAuth: () => ({ account: { username: 'demo@example.invalid' } }),
@@ -18,7 +39,43 @@ vi.mock('@/components/reports/MonthlyReport', () => ({
 }));
 
 describe('monthly report links', () => {
-  afterEach(() => window.history.replaceState(null, '', '/'));
+  afterEach(() => {
+    companyVersion = 1;
+    window.history.replaceState(null, '', '/');
+  });
+  it('switches personal reports for the same month and clears the choice on company change', async () => {
+    const view = render(<MonthlyReportPage />);
+    const picker = screen.getByRole('combobox', { name: 'Person' });
+    await screen.findByRole('option', { name: /Demo A/ });
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    fireEvent.change(screen.getByLabelText('Report month'), { target: { value: '2026-02' } });
+    fireEvent.change(picker, { target: { value: 'A' } });
+    expect(screen.getByText('A')).toBeVisible();
+    expect(screen.getByLabelText('Report month')).toHaveValue('2026-02');
+    expect(window.location.search).toBe('');
+    fireEvent.change(picker, { target: { value: '' } });
+    expect(screen.getByText('self')).toBeVisible();
+    fireEvent.change(picker, { target: { value: 'A' } });
+    companyVersion++;
+    view.rerender(<MonthlyReportPage />);
+    expect(screen.getByText('self')).toBeVisible();
+    await screen.findByRole('option', { name: 'My report' });
+  });
+  it('preserves the Team month and encodes the selected resource', async () => {
+    window.history.replaceState(null, '', '?resource=A&month=2026-12');
+    render(<MonthlyReportPage teamView />);
+    await screen.findByRole('option', { name: /Demo B&C/ });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'B&C' } });
+    expect(window.location.search).toBe('?resource=B%26C&month=2026-12');
+  });
+  it('keeps my report usable when listing people is denied and supports retry', async () => {
+    getResources.mockRejectedValueOnce(new Error('Access denied'));
+    render(<MonthlyReportPage />);
+    const retry = await screen.findByRole('button', { name: 'Retry loading people' });
+    expect(screen.getByText('self')).toBeVisible();
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByRole('combobox')).toBeEnabled());
+  });
   it.each([
     '?resource=A&month=2026-13',
     '?resource=A&month=2026-11&unexpected=1',
@@ -33,26 +90,29 @@ describe('monthly report links', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Invalid monthly report link');
     expect(screen.queryByText('self')).toBeNull();
   });
-  it('opens a selected teammate and month', () => {
+  it('opens a selected teammate and month', async () => {
     window.history.replaceState(null, '', '?resource=A&month=2026-11');
     render(<MonthlyReportPage teamView />);
     expect(screen.getByText('A')).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('A'));
     expect(screen.getByLabelText('Report month')).toHaveValue('2026-11');
   });
   it.each([
     ['1000-01', 'Previous month'],
     ['9999-12', 'Next month'],
-  ])('stays within the supported range at %s', (month, label) => {
+  ])('stays within the supported range at %s', async (month, label) => {
     window.history.replaceState(null, '', '?resource=A&month=' + month);
     render(<MonthlyReportPage teamView />);
     expect(screen.getByRole('button', { name: label })).toBeDisabled();
+    await screen.findByRole('option', { name: /Demo A/ });
   });
-  it('keeps personal month changes local', () => {
+  it('keeps personal month changes local', async () => {
     render(<MonthlyReportPage />);
     expect(screen.getByText('self')).toBeVisible();
     fireEvent.change(screen.getByLabelText('Report month'), { target: { value: '2026-01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
     expect(screen.getByLabelText('Report month')).toHaveValue('2025-12');
+    await screen.findByRole('option', { name: 'My report' });
     expect(window.location.search).toBe('');
   });
 });
