@@ -1,3 +1,10 @@
+import type {
+  Assignment,
+  Contact,
+  ContactFields,
+  ProjectContactsRecord,
+  ProjectManager,
+} from './projectContacts';
 import { migrateLegacyStorageKey } from '@/utils/legacyStorage';
 import { requireProjectNoteText } from '@/utils/projectNotes';
 import { getBCAccessToken } from '../auth';
@@ -236,6 +243,15 @@ function requireWeeklyCapacityHours(hours: number): number {
 
 // How long the optional company-name lookups may hold up loading projects
 const COMPANY_NAMES_TIMEOUT_MS = 10_000;
+
+export class BCResponseError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string
+  ) {
+    super(message);
+  }
+}
 
 class BusinessCentralClient {
   private _companyId: string;
@@ -544,7 +560,7 @@ class BusinessCentralClient {
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`BC API Error (${response.status}): ${errorText}`);
+      throw new BCResponseError(response.status, `BC API Error (${response.status}): ${errorText}`);
     }
 
     // Handle 204 No Content
@@ -583,7 +599,10 @@ class BusinessCentralClient {
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`BC Custom API Error (${response.status}): ${errorText}`);
+      throw new BCResponseError(
+        response.status,
+        `BC Custom API Error (${response.status}): ${errorText}`
+      );
     }
 
     // Handle 204 No Content
@@ -675,6 +694,65 @@ class BusinessCentralClient {
       this.getCompanyNames(),
     ]);
     return withBillToIsCompany(normalizeBCProject(project), companyNames);
+  }
+
+  async getProjectContacts(id: string): Promise<ProjectContactsRecord> {
+    return this.fetchCustomApi(`/projectContacts(${requireSystemId(id, 'project')})`);
+  }
+
+  async assignProjectContact(
+    current: ProjectContactsRecord,
+    role: Assignment,
+    value: string
+  ): Promise<void> {
+    await this.fetchCustomApi(`/projectContacts(${requireSystemId(current.id, 'project')})`, {
+      method: 'PATCH',
+      headers: { 'If-Match': requireETag(current['@odata.etag'], 'project') },
+      body: JSON.stringify({ [role]: value }),
+    });
+  }
+
+  async getProjectManagers(): Promise<ProjectManager[]> {
+    return this.customApiFetchAll('/projectManagers');
+  }
+
+  // Fetch only the assigned contacts on page load. Open a company's directory on demand.
+  async getContactsBy(field: 'number' | 'companyNumber', value: string): Promise<Contact[]> {
+    if (!value) return [];
+    const base = this.baseUrl;
+    const contacts: Contact[] = [];
+    let path =
+      '/contacts?$filter=' + encodeURIComponent(`${field} eq '${this.sanitizeODataString(value)}'`);
+    while (path) {
+      const page: PaginatedResponse<Contact> = await this.fetch(path, {}, base);
+      contacts.push(...page.value.filter((c) => !c.privacyBlocked && c[field] === value));
+      const link = page['@odata.nextLink'];
+      if (!link) break;
+      const next = new URL(link, base + path);
+      if (next.origin + next.pathname !== base + '/contacts')
+        throw new Error('Invalid contacts next link');
+      path = '/contacts' + next.search;
+    }
+    return contacts;
+  }
+
+  async createContactPerson(
+    companyNumber: string,
+    fields: Partial<ContactFields>
+  ): Promise<Contact> {
+    if (!companyNumber || !fields.displayName?.trim()) throw new Error('Missing company or name');
+    return this.fetch('/contacts', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'Person', companyNumber, ...fields }),
+    });
+  }
+
+  async updateContact(contact: Contact, changes: Partial<ContactFields>): Promise<void> {
+    await this.fetch(`/contacts(${requireSystemId(contact.id, 'contact')})`, {
+      method: 'PATCH',
+      headers: { 'If-Match': requireETag(contact['@odata.etag'], 'contact') },
+      body: JSON.stringify(changes),
+    });
   }
 
   /**

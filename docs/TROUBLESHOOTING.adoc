@@ -125,6 +125,12 @@ Common issues and their solutions. Add new entries as problems are discovered an
 | The Projects list's hours, budget or % used don't match the project page
 | Upgrade to the latest Timmie version. Earlier versions measured the list against the Plan (Budget lines) rather than the Estimate (the quoted time on Billable lines) and only counted timesheets from the last six months, so the figures differed. The list now works them out exactly as the project page does, and its bar shows the time by stage (Posted, Approved, Submitted, Unsubmitted). Hover over the bar to see the hours in each stage.
 
+| *Project contacts* says unavailable or a role is read only
+| Install Timmie BC Extension 1.35.0.0 or later and check the user's THYME USER and standard BC permissions. To assign a person, a project manager or Thyme administrator needs project write access and access to contacts and business relations. Check that the corresponding Sell-to or Bill-to customer has a linked company contact. To change the project manager, a Thyme administrator needs project write access and read access to User Setup.
+
+| A new person was created but the assignment failed
+| Check the project again, choose *Assign contact* or *Change contact* and search for the person you created. A contact is a shared BC record. Clearing a role keeps the contact in the directory. *Website or LinkedIn* uses the existing Home Page field, which stores one URL.
+
 | There's no *Linked sources* card on the project page
 | The card needs Timmie BC Extension 1.20 or later (the `projectSourceLinks` API); on older versions it's hidden. Upgrade the extension from https://github.com/knowall-ai/timmie-bc-extension.
 

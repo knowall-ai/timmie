@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useProjectDetailsStore } from '@/hooks/useProjectDetailsStore';
-import { ProjectHeader } from './ProjectHeader';
+import { ProjectContacts } from './contacts/ProjectContacts';
 import { ProjectKPICards } from './ProjectKPICards';
 import { PurpleTeamPolicy } from './PurpleTeamPolicy';
 import { useCompanyStore } from '@/hooks/useCompanyStore';
@@ -53,7 +53,11 @@ export function ProjectDetails({ params }: ProjectDetailsProps) {
 
   return (
     <div className="space-y-6">
-      <ProjectHeader />
+      <ProjectContacts
+        key={JSON.stringify([selectedCompany?.environment, selectedCompany?.id, project.id])}
+        projectId={project.id}
+        customerNo={project.customerNo}
+      />
       <ProjectKPICards />
       <ProjectCharts />
       <PurpleTeamPolicy
