@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { RESOURCE_PARAM } from '@/utils/teammateParam';
 import { addMonths, format, startOfMonth } from 'date-fns';
@@ -12,6 +12,10 @@ import { PrintButton } from '@/components/reports/PrintButton';
 import { useCompanyPath, useCompanyStore } from '@/hooks';
 import { useAuth, useProfilePhoto } from '@/services/auth';
 
+const validMonth = /^[1-9]\d{3}-(0[1-9]|1[012])$/;
+const firstMonth = '1000-01';
+const lastMonth = '9999-12';
+
 export function MonthlyReportPage({ teamView = false }: { teamView?: boolean }) {
   const toHref = useCompanyPath();
   const { account, isAuthenticated } = useAuth();
@@ -20,22 +24,19 @@ export function MonthlyReportPage({ teamView = false }: { teamView?: boolean }) 
 
   const { photoUrl } = useProfilePhoto(isAuthenticated && !teamView);
   const company = useCompanyStore((state) => state.companyVersion);
-  const selected = search.get('month');
+  // Personal reports retain local month selection. Only Team links carry selectors.
+  const [personalMonth, setPersonalMonth] = useState(() =>
+    format(startOfMonth(new Date()), 'yyyy-MM')
+  );
+  const selected = teamView ? search.get('month') : personalMonth;
   const month = useMemo(
-    () =>
-      selected === null
-        ? startOfMonth(new Date())
-        : /^[1-9]\d{3}-(0[1-9]|1[012])$/.test(selected)
-          ? new Date(selected + '-01T00:00:00')
-          : null,
+    () => (selected && validMonth.test(selected) ? new Date(selected + '-01T00:00:00') : null),
     [selected]
   );
-  if (
-    !month ||
-    search.getAll('month').length > 1 ||
-    search.getAll(RESOURCE_PARAM).length !== (teamView ? 1 : 0) ||
-    (teamView && selected === null)
-  ) {
+  const validParams = teamView
+    ? Array.from(search.keys()).length === 2 && !!resourceNo?.trim()
+    : !search.toString();
+  if (!month || !validParams) {
     return (
       <Layout>
         <p role="alert">
@@ -47,9 +48,14 @@ export function MonthlyReportPage({ teamView = false }: { teamView?: boolean }) 
       </Layout>
     );
   }
-  function setMonth(date: Date) {
+  function setMonth(value: string) {
+    if (!validMonth.test(value)) return;
+    if (!teamView) {
+      setPersonalMonth(value);
+      return;
+    }
     const url = new URL(window.location.href);
-    url.searchParams.set('month', format(date, 'yyyy-MM'));
+    url.searchParams.set('month', value);
     window.history.replaceState(null, '', url);
   }
   return (
@@ -65,8 +71,9 @@ export function MonthlyReportPage({ teamView = false }: { teamView?: boolean }) 
           <div className="flex items-center gap-2">
             <button
               aria-label="Previous month"
-              onClick={() => setMonth(addMonths(month, -1))}
-              className="hover:text-brand p-2"
+              disabled={selected === firstMonth}
+              onClick={() => setMonth(format(addMonths(month, -1), 'yyyy-MM'))}
+              className="hover:text-brand p-2 disabled:opacity-40"
             >
               <ChevronLeftIcon className="size-5" />
             </button>
@@ -74,17 +81,16 @@ export function MonthlyReportPage({ teamView = false }: { teamView?: boolean }) 
               aria-label="Report month"
               type="month"
               className="bg-dark-800 w-44 rounded-lg p-2 text-sm [color-scheme:dark]"
-              value={format(month, 'yyyy-MM')}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (/^[1-9]\d{3}-(0[1-9]|1[012])$/.test(value))
-                  setMonth(new Date(value + '-01T00:00:00'));
-              }}
+              min={firstMonth}
+              max={lastMonth}
+              value={selected ?? ''}
+              onChange={(event) => setMonth(event.target.value)}
             />
             <button
               aria-label="Next month"
-              onClick={() => setMonth(addMonths(month, 1))}
-              className="hover:text-brand p-2"
+              disabled={selected === lastMonth}
+              onClick={() => setMonth(format(addMonths(month, 1), 'yyyy-MM'))}
+              className="hover:text-brand p-2 disabled:opacity-40"
             >
               <ChevronRightIcon className="size-5" />
             </button>

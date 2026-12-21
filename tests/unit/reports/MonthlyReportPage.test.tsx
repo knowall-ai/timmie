@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MonthlyReportPage } from '@/components/reports/MonthlyReportPage';
 
 vi.mock('@/components/layout', () => ({
@@ -21,6 +21,8 @@ describe('monthly report links', () => {
   afterEach(() => window.history.replaceState(null, '', '/'));
   it.each([
     '?resource=A&month=2026-13',
+    '?resource=A&month=2026-11&unexpected=1',
+    '?resource=&month=2026-11',
     '?resource=A',
     '?month=2026-12',
     '?resource=A&resource=B&month=2026-12',
@@ -37,8 +39,20 @@ describe('monthly report links', () => {
     expect(screen.getByText('A')).toBeVisible();
     expect(screen.getByLabelText('Report month')).toHaveValue('2026-11');
   });
-  it('opens a personal report without parameters', () => {
+  it.each([
+    ['1000-01', 'Previous month'],
+    ['9999-12', 'Next month'],
+  ])('stays within the supported range at %s', (month, label) => {
+    window.history.replaceState(null, '', '?resource=A&month=' + month);
+    render(<MonthlyReportPage teamView />);
+    expect(screen.getByRole('button', { name: label })).toBeDisabled();
+  });
+  it('keeps personal month changes local', () => {
     render(<MonthlyReportPage />);
     expect(screen.getByText('self')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Report month'), { target: { value: '2026-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+    expect(screen.getByLabelText('Report month')).toHaveValue('2025-12');
+    expect(window.location.search).toBe('');
   });
 });
