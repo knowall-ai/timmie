@@ -174,6 +174,10 @@ export function ContractSecurity({
   const column = width / n;
   const compact = column < 39;
   const stride = width ? Math.max(1, Math.ceil(14 / column)) : 1;
+  const yearTick = (month: string) =>
+    month.endsWith('-01') && Number(month.slice(0, 4)) % Math.ceil(stride / 12) === 0;
+  const yearsOnly = stride > 1 && months.some((m) => yearTick(m.month));
+  const floating = width >= 480 && pinned === null;
   const bar = (i: number) =>
     months[i].future
       ? point(i)?.expected
@@ -250,7 +254,7 @@ export function ContractSecurity({
               {r.missingDates} omitted without a confirmed publication date. Forecast unavailable.
             </p>
           )}
-          <div className="pt-6 pb-2">
+          <div className="relative pt-6 pb-2">
             <div ref={plot} className="relative mr-1 mb-10 ml-7 h-52">
               {[0, 1, 2, 3, 4].map((v) => (
                 <div
@@ -313,9 +317,7 @@ export function ContractSecurity({
                           ) : null;
                         })}
                       </span>
-                      {(stride === 1 ||
-                        (m.month.endsWith('-01') &&
-                          Number(m.month.slice(0, 4)) % Math.ceil(stride / 12) === 0)) && (
+                      {(yearsOnly ? yearTick(m.month) : i % stride === 0) && (
                         <span
                           aria-hidden="true"
                           className="absolute top-full mt-2 text-xs text-slate-400"
@@ -372,7 +374,11 @@ export function ContractSecurity({
                 key={months[hover].month}
                 role={pinned === null ? 'tooltip' : 'region'}
                 aria-label="Month details"
-                className="mt-2 rounded-xl bg-slate-950 p-3 text-xs break-words print:hidden"
+                className={
+                  'rounded-xl bg-slate-950 p-3 text-xs break-words print:hidden ' +
+                  (floating ? 'pointer-events-none absolute top-6 z-10 w-56 shadow-xl' : 'mt-2')
+                }
+                style={floating ? (hover < n / 2 ? { right: 0 } : { left: 28 }) : undefined}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') close();
                 }}
