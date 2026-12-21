@@ -96,3 +96,15 @@ it('keeps automatic thresholds hidden for investigation only', async () => {
   await screen.findByLabelText('Purple Team');
   expect(screen.queryByLabelText('Minimum severity for automatic fixes')).toBeNull();
 });
+it('saves only the final slider position with the displayed project version', async () => {
+  client.savePurplePolicy.mockResolvedValue({ ...project, purpleTeamPolicy: 'InvestigateAndFix' });
+  render(<PurpleTeamPolicy projectId="p1" />);
+  const slider = await screen.findByRole('slider');
+  fireEvent.change(slider, { target: { value: '1' } });
+  fireEvent.change(slider, { target: { value: '2' } });
+  expect(client.savePurplePolicy).not.toHaveBeenCalled();
+  fireEvent.pointerUp(slider);
+  await screen.findByRole('option', { selected: true, name: 'Investigate and fix' });
+  expect(client.savePurplePolicy).toHaveBeenCalledTimes(1);
+  expect(client.savePurplePolicy).toHaveBeenCalledWith('p1', 'InvestigateAndFix', 'v1');
+});

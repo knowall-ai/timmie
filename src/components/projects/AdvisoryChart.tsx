@@ -1,5 +1,6 @@
 'use client';
 
+import { ContractSecurity, validReport, type Report } from './ContractSecurity';
 import { useEffect, useState } from 'react';
 import {
   ExclamationTriangleIcon,
@@ -31,12 +32,30 @@ const label = (month: string) =>
   });
 
 export function AdvisoryChart({ projectId, portal }: { projectId: string; portal: string }) {
+  const [basis, setBasis] = useState<Report['basis']>('matched');
   return (
-    <PortalReport key={JSON.stringify([portal, projectId])} portal={portal} projectId={projectId} />
+    <PortalReport
+      basis={basis}
+      onBasis={setBasis}
+      key={JSON.stringify([portal, projectId, basis])}
+      portal={portal}
+      projectId={projectId}
+    />
   );
 }
 
-function PortalReport({ projectId, portal }: { projectId: string; portal: string }) {
+function PortalReport({
+  projectId,
+  portal,
+  basis,
+  onBasis,
+}: {
+  projectId: string;
+  portal: string;
+  basis: Report['basis'];
+  onBasis: (b: Report['basis']) => void;
+}) {
+  const [report, setReport] = useState<Report>();
   const [months, setMonths] = useState<Month[] | null>();
   const [denied, setDenied] = useState(false);
   const [active, setActive] = useState<number | null>(null);
@@ -50,23 +69,35 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
         company: bcClient.companyId,
         environment: bcClient.environment,
       }).toString();
-      const response = await fetch(url, {
-        credentials: 'include',
-        cache: 'no-store',
-        signal: controller.signal,
-        redirect: 'error',
-        referrerPolicy: 'no-referrer',
-      });
+      url.searchParams.set('basis', basis);
+      const get = () =>
+        fetch(url, {
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+          redirect: 'error',
+          referrerPolicy: 'no-referrer',
+        });
+      let response = await get();
+      if (response.status === 400 && basis === 'matched' && !controller.signal.aborted) {
+        url.searchParams.delete('basis');
+        response = await get();
+      }
       if (response.status === 403 && !controller.signal.aborted) {
         setDenied(true);
         return;
       }
       if (!response.ok) throw new Error('Report unavailable');
-      const data: Month[] = await response.json();
+      const data = await response.json();
+      if (validReport(data) && data.basis === basis) {
+        if (!controller.signal.aborted) setReport(data);
+        return;
+      }
+      const legacy: Month[] = data;
       if (
         !Array.isArray(data) ||
         data.length !== 6 ||
-        !data.every(
+        !legacy.every(
           (d) =>
             /^\d{4}-(0[1-9]|1[0-2])$/.test(d.month) &&
             (d.advisories === null ||
@@ -83,7 +114,9 @@ function PortalReport({ projectId, portal }: { projectId: string; portal: string
       if (!controller.signal.aborted) setMonths(null);
     });
     return () => controller.abort();
-  }, [projectId, portal]);
+  }, [projectId, portal, basis]);
+  if (report)
+    return <ContractSecurity report={report} portal={trustedPortal(portal)!} onBasis={onBasis} />;
   if (denied)
     return (
       <p role="status" className="mt-3 text-sm text-amber-300">

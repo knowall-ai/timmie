@@ -59,3 +59,35 @@ describe('project CVE report', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });
+
+it('shows current cases once, changes grouping and requests publication dates', async () => {
+  const entry = {
+    id: 'CVE-2026-1234',
+    severity: 'high',
+    cases: [{ ref: 'CASE-ABCDEF', repo: 'demo-web', status: 'AwaitingApproval' }],
+  };
+  const get = vi.fn().mockImplementation(async (url: URL) => ({
+    ok: true,
+    json: async () => ({
+      version: 2,
+      basis: url.searchParams.get('basis'),
+      start: null,
+      end: null,
+      months: [{ month: '2026-01', complete: true, future: false, entries: [entry] }],
+      priority: [entry],
+      missingDates: 0,
+      summary: { text: 'Demo summary', at: '2026-01-20' },
+      forecast: null,
+    }),
+  }));
+  vi.stubGlobal('fetch', get);
+  render(<AdvisoryChart portal={purpleOrigins[0]} projectId="demo-id" />);
+  await screen.findByText('CASE-ABCDEF');
+  fireEvent.click(screen.getByText('By repository'));
+  expect(screen.getByText(/demo-web/)).toBeDefined();
+  fireEvent.click(screen.getByText('By status'));
+  expect(screen.getAllByText(/Awaiting Approval/).length).toBeGreaterThan(1);
+  fireEvent.change(screen.getByLabelText('Group dates by'), { target: { value: 'published' } });
+  await screen.findByText('Demo summary');
+  expect(get.mock.calls[1][0].searchParams.get('basis')).toBe('published');
+});
