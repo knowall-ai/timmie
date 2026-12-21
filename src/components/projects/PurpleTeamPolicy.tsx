@@ -135,7 +135,7 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
               role="group"
               aria-label="Project activity"
               aria-describedby={descriptionId}
-              className="mt-2 grid max-w-3xl grid-cols-1 gap-1 rounded-xl border border-slate-600 bg-slate-900/80 p-1 @min-[24rem]:grid-cols-[1fr_1.35fr_1.8fr]"
+              className="mt-2 grid max-w-3xl grid-cols-1 gap-1 rounded-xl border border-slate-600 bg-slate-900/80 p-1 @min-[24rem]:grid-cols-3"
             >
               {steps.map((policy) => (
                 <button
@@ -143,7 +143,7 @@ export function PurpleTeamPolicy({ projectId }: { projectId: string }) {
                   type="button"
                   aria-pressed={value === policy}
                   aria-disabled={saving}
-                  className="min-h-10 rounded-lg border border-transparent px-1 py-1.5 text-xs font-medium text-balance text-slate-300 hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-200 aria-disabled:cursor-wait aria-pressed:border-purple-400 aria-pressed:bg-purple-400/25 aria-pressed:font-semibold aria-pressed:text-white sm:text-sm"
+                  className="min-h-10 rounded-lg border border-transparent px-1 py-1.5 text-xs font-medium text-balance text-slate-300 hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-200 aria-disabled:cursor-wait aria-pressed:border-purple-400 aria-pressed:bg-purple-400/25 aria-pressed:font-semibold aria-pressed:text-white @min-[48rem]:text-[13px]"
                   onClick={() => {
                     if (value !== policy && !saving) void save(policy);
                   }}
