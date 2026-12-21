@@ -35,7 +35,7 @@ export function MonthlyReportPage({ teamView = false }: { teamView?: boolean }) 
   );
   const validParams = teamView
     ? Array.from(search.keys()).length === 2 && !!resourceNo?.trim()
-    : !search.toString();
+    : !search.has(RESOURCE_PARAM) && !search.has('month');
   if (!month || !validParams) {
     return (
       <Layout>

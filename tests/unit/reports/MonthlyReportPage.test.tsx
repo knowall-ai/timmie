@@ -55,4 +55,17 @@ describe('monthly report links', () => {
     expect(screen.getByLabelText('Report month')).toHaveValue('2025-12');
     expect(window.location.search).toBe('');
   });
+  it('ignores unrelated parameters on personal links', () => {
+    window.history.replaceState(null, '', '?source=bookmark');
+    render(<MonthlyReportPage />);
+    expect(screen.getByText('self')).toBeVisible();
+  });
+  it.each(['?resource=A', '?month=2026-12'])(
+    'rejects team selectors on personal links %s',
+    (query) => {
+      window.history.replaceState(null, '', query);
+      render(<MonthlyReportPage />);
+      expect(screen.getByRole('alert')).toBeVisible();
+    }
+  );
 });
