@@ -44,7 +44,7 @@ it('tests before saving and verifies the saved binding', async () => {
   await screen.findByText('Test passed');
   expect(client.setPurpleIntegration).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Connect'));
-  await screen.findByText('Connected');
+  await screen.findByText('Connected to Purple Team');
   expect(client.setPurpleIntegration).toHaveBeenCalledWith(setup, true, portal);
   expect(request).toHaveBeenCalledTimes(3);
   fireEvent.click(screen.getByText('Disconnect'));
@@ -97,8 +97,9 @@ it.each([
   request.mockResolvedValue({ status });
   render(<PurpleIntegration />);
   expect(await screen.findByRole('alert')).toHaveTextContent(reason);
-  const link = screen.getByRole('link', { name: 'Sign in with Microsoft Entra ID' });
+  const link = screen.getByRole('link', { name: 'Sign in to Purple Team' });
   expect(link).toHaveAttribute('target', '_blank');
+  expect(link.nextElementSibling).toBe(screen.getByText('Test connection'));
   expect(link.querySelector('svg')).toBeTruthy();
   fireEvent.click(screen.getByText('Test connection'));
   expect(await screen.findByRole('alert')).toHaveTextContent(reason);
@@ -116,4 +117,36 @@ it.each([
   expect(screen.queryByText(/private details/)).toBeNull();
   fireEvent.click(screen.getByText('Test connection'));
   await screen.findByText('Test passed');
+});
+
+it('shows the result beside Test connection and pulses only while checking', async () => {
+  client.getTimmieSetup.mockResolvedValue({
+    ...setup,
+    purpleTeamEnabled: true,
+    purpleTeamUrl: portal,
+  });
+  const success = { ok: true, json: async () => ({ ...response, enabled: true }) };
+  const retry = Promise.withResolvers<typeof success>();
+  request.mockResolvedValueOnce(success).mockReturnValueOnce(retry.promise);
+  render(<PurpleIntegration />);
+  const status = await screen.findByRole('status');
+  await waitFor(() => expect(status).toHaveTextContent('Connected to Purple Team'));
+  const button = screen.getByRole('button', { name: 'Test connection' });
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  expect(button.nextElementSibling).toBe(status);
+  expect(status.firstElementChild).toHaveClass('bg-green-500');
+  fireEvent.click(button);
+  expect(button).toBeDisabled();
+  expect(status).toHaveTextContent('Testing connection…');
+  expect(status.firstElementChild).toHaveClass('motion-safe:animate-pulse');
+  retry.resolve(success);
+  await waitFor(() => expect(status).toHaveTextContent('Connected to Purple Team'));
+  expect(status.firstElementChild).not.toHaveClass('motion-safe:animate-pulse');
+  expect(button).toBeEnabled();
+  request.mockResolvedValueOnce({ status: 403 });
+  fireEvent.click(button);
+  const alert = await screen.findByRole('alert');
+  expect(button.parentElement?.nextElementSibling).toBe(alert);
+  expect(status.firstElementChild).toHaveClass('bg-amber-400');
+  expect(status).toHaveTextContent('Needs attention');
 });
